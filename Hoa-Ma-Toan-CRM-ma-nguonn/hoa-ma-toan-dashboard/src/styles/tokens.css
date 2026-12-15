@@ -1,0 +1,34 @@
+/* Token giao diện: nguồn duy nhất cho màu, bo góc, bóng, khoảng cách và kiểu số. */
+.legacy-dashboard {
+  /* Màu thương hiệu (lấy từ web HMT CRM gốc) */
+  --primary: #ee6a25;
+  --primary-light: #fff1e8;
+  --hm-orange: #ee6a25;
+  --hm-orange-deep: #c9500f;
+  --hm-orange-soft: #fff1e8;
+  /* Chữ và nền */
+  --hm-ink: #12202b;
+  --hm-muted: #566273;
+  --text-heading: #12202b;
+  --text-desc: #5b6f7d;
+  --bg-app: #fbf7f3;
+  --hm-line: #e9eef5;
+  --border: #f0ebe5;
+  /* Bo góc 8 / 12 / 16 */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --radius: 14px;
+  /* Bóng 3 cấp: thẻ, thẻ nổi, lớp phủ */
+  --shadow: 0 1px 2px rgba(124, 45, 18, .04), 0 8px 24px rgba(124, 45, 18, .05);
+  --shadow-raised: 0 2px 4px rgba(124, 45, 18, .05), 0 14px 32px rgba(124, 45, 18, .09);
+  --shadow-pop: 0 16px 40px rgba(18, 32, 43, .16);
+  /* Khoảng cách theo thang 4px */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  /* Một kiểu hiển thị số cho toàn hệ thống */
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,335 @@
+Enum class_status {
+  planned
+  active
+  paused
+  completed
+  cancelled
+}
+
+Enum schedule_status {
+  active
+  cancelled
+}
+
+Enum enrollment_status {
+  active
+  completed
+  withdrawn
+}
+
+Enum attendance_status {
+  present
+  absent
+}
+
+Enum assignment_status {
+  draft
+  published
+  closed
+}
+
+Enum submission_status {
+  not_submitted
+  submitted
+  graded
+  late
+}
+
+Enum invoice_status {
+  unpaid
+  partially_paid
+  paid
+  overdue
+  cancelled
+}
+
+Enum payment_method {
+  cash
+  bank_transfer
+  vietqr
+  other
+}
+
+Enum payment_status {
+  pending
+  completed
+  failed
+  refunded
+}
+
+Enum lead_status {
+  new
+  consulting
+  converted
+  cancelled
+}
+
+Enum contract_payment_status {
+  unpaid
+  partially_paid
+  paid
+}
+
+Enum task_status {
+  pending
+  completed
+}
+
+Enum customer_request_status {
+  pending
+  processing
+  resolved
+}
+
+Enum customer_request_type {
+  leave_request
+  class_change
+  complaint
+}
+
+Enum support_ticket_status {
+  open
+  in_progress
+  resolved
+  closed
+}
+
+Enum weekday {
+  monday
+  tuesday
+  wednesday
+  thursday
+  friday
+  saturday
+  sunday
+}
+
+Table users {
+  id int unsigned [pk, increment]
+  role varchar(50) [not null, default: 'student']
+  name varchar(120) [not null]
+  username varchar(254) [unique]
+  email varchar(254) [not null, unique]
+  phone varchar(30)
+  password_hash varchar(255) [not null]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table students {
+  id int unsigned [pk, increment]
+  name varchar(120) [not null]
+  grade varchar(30)
+  date_of_birth date
+  notes text
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table parent_student {
+  parent_id int unsigned [not null]
+  student_id int unsigned [not null]
+  relationship varchar(40)
+  created_at datetime [not null]
+
+  indexes {
+    (parent_id, student_id) [pk]
+  }
+}
+
+Table courses {
+  id int unsigned [pk, increment]
+  name varchar(120) [not null]
+  description text
+  fee decimal(12,2) [not null]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table classes {
+  id int unsigned [pk, increment]
+  course_id int unsigned [not null]
+  teacher_id int unsigned
+  name varchar(120) [not null]
+  description text
+  status class_status [not null]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table schedules {
+  id int unsigned [pk, increment]
+  class_id int unsigned [not null]
+  day_of_week weekday [not null]
+  start_time time [not null]
+  end_time time [not null]
+  starts_on date
+  ends_on date
+  location varchar(160)
+  status schedule_status [not null]
+  created_at datetime [not null]
+}
+
+Table enrollments {
+  id int unsigned [pk, increment]
+  student_id int unsigned [not null]
+  class_id int unsigned [not null]
+  enrolled_at datetime [not null]
+  status enrollment_status [not null]
+
+  indexes {
+    (student_id, class_id) [unique]
+  }
+}
+
+Table attendance_reports {
+  id int unsigned [pk, increment]
+  enrollment_id int unsigned [not null]
+  schedule_id int unsigned
+  lesson_date date [not null]
+  attendance_status attendance_status [not null]
+  note varchar(500)
+  reported_by int unsigned
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    (enrollment_id, schedule_id, lesson_date) [unique]
+  }
+}
+
+Table assignments {
+  id int unsigned [pk, increment]
+  class_id int unsigned [not null]
+  created_by int unsigned
+  title varchar(160) [not null]
+  description text
+  due_at datetime
+  status assignment_status [not null]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table assignment_submissions {
+  id int unsigned [pk, increment]
+  assignment_id int unsigned [not null]
+  enrollment_id int unsigned [not null]
+  submitted_at datetime
+  content text
+  score decimal(5,2)
+  feedback text
+  status submission_status [not null]
+  graded_by int unsigned
+  graded_at datetime
+
+  indexes {
+    (assignment_id, enrollment_id) [unique]
+  }
+}
+
+Table grades {
+  id int unsigned [pk, increment]
+  enrollment_id int unsigned [not null]
+  score decimal(5,2)
+  feedback text
+  recorded_by int unsigned
+  recorded_at datetime [not null]
+}
+
+Table invoices {
+  id int unsigned [pk, increment]
+  contract_id int unsigned [not null]
+  invoice_number varchar(80) [not null, unique]
+  amount_paid decimal(12,2) [not null]
+  payment_method payment_method [not null]
+  cashier_id int unsigned
+  created_at datetime [not null]
+}
+
+Table payments {
+  id int unsigned [pk, increment]
+  invoice_id int unsigned [not null]
+  amount decimal(12,2) [not null]
+  paid_at datetime
+  method payment_method [not null]
+  transaction_reference varchar(120) [unique]
+  status payment_status [not null]
+  created_at datetime [not null]
+}
+
+Table leads {
+  id int unsigned [pk, increment]
+  fullname varchar(120) [not null]
+  phone varchar(30)
+  email varchar(254)
+  status lead_status [not null]
+  assigned_to int unsigned
+  created_at datetime [not null]
+}
+
+Table contracts {
+  id int unsigned [pk, increment]
+  student_id int unsigned [not null]
+  class_id int unsigned [not null]
+  contract_code varchar(80) [not null, unique]
+  total_amount decimal(12,2) [not null]
+  paid_amount decimal(12,2) [not null]
+  payment_status contract_payment_status [not null]
+  created_at datetime [not null]
+}
+
+Table customer_requests {
+  id int unsigned [pk, increment]
+  user_id int unsigned [not null]
+  type customer_request_type [not null]
+  description text [not null]
+  status customer_request_status [not null]
+  created_at datetime [not null]
+}
+
+Table tasks {
+  id int unsigned [pk, increment]
+  title varchar(160) [not null]
+  description text
+  status task_status [not null]
+  due_date datetime
+  assigned_to int unsigned
+  created_at datetime [not null]
+}
+
+Table support_tickets {
+  id int unsigned [pk, increment]
+  parent_id int unsigned [not null]
+  subject varchar(160) [not null]
+  description text
+  status support_ticket_status [not null]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Ref: parent_student.parent_id > users.id [delete: cascade, update: cascade]
+Ref: parent_student.student_id > students.id [delete: cascade, update: cascade]
+Ref: classes.course_id > courses.id [delete: restrict, update: cascade]
+Ref: classes.teacher_id > users.id [delete: set null, update: cascade]
+Ref: schedules.class_id > classes.id [delete: cascade, update: cascade]
+Ref: enrollments.student_id > students.id [delete: cascade, update: cascade]
+Ref: enrollments.class_id > classes.id [delete: cascade, update: cascade]
+Ref: attendance_reports.enrollment_id > enrollments.id [delete: cascade, update: cascade]
+Ref: attendance_reports.schedule_id > schedules.id [delete: set null, update: cascade]
+Ref: attendance_reports.reported_by > users.id [delete: set null, update: cascade]
+Ref: assignments.class_id > classes.id [delete: cascade, update: cascade]
+Ref: assignments.created_by > users.id [delete: set null, update: cascade]
+Ref: assignment_submissions.assignment_id > assignments.id [delete: cascade, update: cascade]
+Ref: assignment_submissions.enrollment_id > enrollments.id [delete: cascade, update: cascade]
+Ref: assignment_submissions.graded_by > users.id [delete: set null, update: cascade]
+Ref: grades.enrollment_id > enrollments.id [delete: cascade, update: cascade]
+Ref: grades.recorded_by > users.id [delete: set null, update: cascade]
+Ref: contracts.student_id > students.id [delete: restrict, update: cascade]
+Ref: contracts.class_id > classes.id [delete: restrict, update: cascade]
+Ref: invoices.contract_id > contracts.id [delete: restrict, update: cascade]
+Ref: invoices.cashier_id > users.id [delete: set null, update: cascade]
+Ref: payments.invoice_id > invoices.id [delete: restrict, update: cascade]
+Ref: leads.assigned_to > users.id [delete: set null, update: cascade]
+Ref: customer_requests.user_id > users.id [delete: cascade, update: cascade]
+Ref: tasks.assigned_to > users.id [delete: set null, update: cascade]
+Ref: support_tickets.parent_id > users.id [delete: cascade, update: cascade]

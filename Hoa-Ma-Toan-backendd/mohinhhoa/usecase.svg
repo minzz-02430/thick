@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1580" viewBox="0 0 1800 1580" role="img" aria-labelledby="title description">
+  <title id="title">Sơ đồ Use Case tổng thể Hòa Ma Toán</title>
+  <desc id="description">Sơ đồ UML use case với actor kế thừa, một ranh giới hệ thống, liên kết giao tiếp, include và extend.</desc>
+  <defs>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #172033; }
+      .title { font-size: 30px; font-weight: 700; }
+      .subtitle { font-size: 15px; fill: #64748b; }
+      .boundary-title { font-size: 19px; font-weight: 700; }
+      .section-title { font-size: 15px; font-weight: 700; fill: #475569; }
+      .actor-label { font-size: 14px; font-weight: 600; text-anchor: middle; }
+      .case { fill: #ffffff; stroke: #334155; stroke-width: 1.8; }
+      .case-label { font-size: 13px; font-weight: 500; text-anchor: middle; }
+      .association { fill: none; stroke: #64748b; stroke-width: 1.5; }
+      .relationship { fill: none; stroke: #334155; stroke-width: 1.6; stroke-dasharray: 8 6; marker-end: url(#openArrow); }
+      .extension { fill: none; stroke: #334155; stroke-width: 1.6; stroke-dasharray: 8 6; marker-end: url(#openArrow); }
+      .relationship-label { font-size: 12px; font-style: italic; fill: #334155; }
+      .generalization { fill: none; stroke: #475569; stroke-width: 1.6; }
+    </style>
+    <marker id="openArrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
+      <path d="M1 1 L9 5 L1 9" fill="none" stroke="#334155" stroke-width="1.3"/>
+    </marker>
+    <marker id="hollowTriangle" markerWidth="16" markerHeight="16" refX="14" refY="8" orient="auto">
+      <path d="M1 1 L14 8 L1 15 Z" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+    </marker>
+  </defs>
+
+  <rect width="1800" height="1580" fill="#ffffff"/>
+  <text class="title" x="1000" y="46" text-anchor="middle">USE CASE — HỆ THỐNG HÒA MA TOÁN</text>
+  <text class="subtitle" x="1000" y="73" text-anchor="middle">Tách theo vai trò · Nét liền: giao tiếp · Nét đứt: include / extend</text>
+
+  <rect x="330" y="100" width="1430" height="1440" fill="#ffffff" stroke="#334155" stroke-width="2.2"/>
+  <text class="boundary-title" x="1045" y="135" text-anchor="middle">HỆ THỐNG QUẢN LÝ TRUNG TÂM</text>
+
+  <g class="association">
+    <line x1="200" y1="190" x2="535" y2="190"/>
+
+    <line x1="200" y1="440" x2="535" y2="340"/>
+    <line x1="200" y1="440" x2="535" y2="395"/>
+    <line x1="200" y1="440" x2="535" y2="450"/>
+    <line x1="200" y1="440" x2="535" y2="505"/>
+    <line x1="200" y1="440" x2="535" y2="560"/>
+
+    <line x1="200" y1="730" x2="535" y2="650"/>
+    <line x1="200" y1="730" x2="535" y2="705"/>
+    <line x1="200" y1="730" x2="535" y2="760"/>
+    <line x1="200" y1="730" x2="535" y2="815"/>
+    <line x1="200" y1="730" x2="535" y2="870"/>
+
+    <line x1="200" y1="1010" x2="535" y2="960"/>
+    <line x1="200" y1="1010" x2="535" y2="1015"/>
+    <line x1="200" y1="1010" x2="535" y2="1070"/>
+    <line x1="200" y1="1010" x2="535" y2="1125"/>
+
+    <line x1="200" y1="1320" x2="535" y2="1240"/>
+    <line x1="200" y1="1320" x2="535" y2="1300"/>
+    <line x1="200" y1="1320" x2="535" y2="1360"/>
+    <line x1="200" y1="1320" x2="535" y2="1420"/>
+  </g>
+
+  <path class="generalization" d="M70 440 V1320 M70 260 V440 M70 260 H153" marker-end="url(#hollowTriangle)"/>
+  <path class="generalization" d="M153 730 H70 M153 1010 H70 M153 1320 H70"/>
+
+  <g fill="#ffffff" stroke="#334155" stroke-width="2">
+    <circle cx="170" cy="158" r="12"/>
+    <path d="M170 170 V205 M153 182 H187 M170 205 L155 228 M170 205 L185 228" fill="none"/>
+
+    <circle cx="170" cy="408" r="12"/>
+    <path d="M170 420 V455 M153 432 H187 M170 455 L155 478 M170 455 L185 478" fill="none"/>
+
+    <circle cx="170" cy="698" r="12"/>
+    <path d="M170 710 V745 M153 722 H187 M170 745 L155 768 M170 745 L185 768" fill="none"/>
+
+    <circle cx="170" cy="978" r="12"/>
+    <path d="M170 990 V1025 M153 1002 H187 M170 1025 L155 1048 M170 1025 L185 1048" fill="none"/>
+
+    <circle cx="170" cy="1288" r="12"/>
+    <path d="M170 1300 V1335 M153 1312 H187 M170 1335 L155 1358 M170 1335 L185 1358" fill="none"/>
+  </g>
+
+  <text class="actor-label" x="170" y="285">Người dùng</text>
+  <text class="actor-label" x="170" y="498">Ban giám đốc</text>
+  <text class="actor-label" x="170" y="788">Quản lý cơ sở</text>
+  <text class="actor-label" x="170" y="1068">Giáo viên</text>
+  <text class="actor-label" x="170" y="1378">Phụ huynh</text>
+
+  <text class="section-title" x="365" y="175">TRUY CẬP</text>
+  <text class="section-title" x="365" y="300">BAN GIÁM ĐỐC</text>
+  <text class="section-title" x="365" y="610">QUẢN LÝ CƠ SỞ</text>
+  <text class="section-title" x="365" y="920">GIÁO VIÊN</text>
+  <text class="section-title" x="365" y="1200">PHỤ HUYNH</text>
+
+  <g>
+    <ellipse class="case" cx="700" cy="190" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="195">Đăng nhập hệ thống</text>
+
+    <ellipse class="case" cx="700" cy="340" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="336"><tspan x="700">Xem dashboard</tspan><tspan x="700" dy="17">và báo cáo tổng thể</tspan></text>
+    <ellipse class="case" cx="1400" cy="340" rx="165" ry="33"/>
+    <text class="case-label" x="1400" y="336"><tspan x="1400">Xuất báo cáo</tspan><tspan x="1400" dy="17">tổng thể</tspan></text>
+    <ellipse class="case" cx="700" cy="395" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="400">Quản lý nhân sự</text>
+    <ellipse class="case" cx="700" cy="450" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="446"><tspan x="700">Quản lý thu chi,</tspan><tspan x="700" dy="17">học phí và công nợ</tspan></text>
+    <ellipse class="case" cx="700" cy="505" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="501"><tspan x="700">Quản lý khách hàng</tspan><tspan x="700" dy="17">và yêu cầu CSKH</tspan></text>
+    <ellipse class="case" cx="700" cy="560" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="565">Cấu hình hệ thống</text>
+
+    <ellipse class="case" cx="700" cy="650" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="646"><tspan x="700">Xem dashboard</tspan><tspan x="700" dy="17">và báo cáo cơ sở</tspan></text>
+    <ellipse class="case" cx="1400" cy="650" rx="165" ry="33"/>
+    <text class="case-label" x="1400" y="646"><tspan x="1400">Xuất báo cáo</tspan><tspan x="1400" dy="17">cơ sở</tspan></text>
+    <ellipse class="case" cx="700" cy="705" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="701"><tspan x="700">Quản lý học viên</tspan><tspan x="700" dy="17">và hồ sơ</tspan></text>
+    <ellipse class="case" cx="700" cy="760" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="756"><tspan x="700">Quản lý khóa học, lớp</tspan><tspan x="700" dy="17">và thời khóa biểu</tspan></text>
+    <ellipse class="case" cx="700" cy="815" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="820">Quản lý giáo viên</text>
+    <ellipse class="case" cx="700" cy="870" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="866"><tspan x="700">Theo dõi học phí</tspan><tspan x="700" dy="17">và công nợ</tspan></text>
+    <ellipse class="case" cx="1400" cy="870" rx="165" ry="33"/>
+    <text class="case-label" x="1400" y="875">Nhắc phí</text>
+
+    <ellipse class="case" cx="700" cy="960" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="965">Xem lịch dạy</text>
+    <ellipse class="case" cx="700" cy="1015" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="1020">Điểm danh học viên</text>
+    <ellipse class="case" cx="700" cy="1070" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="1066"><tspan x="700">Cập nhật kết quả</tspan><tspan x="700" dy="17">và nhận xét</tspan></text>
+    <ellipse class="case" cx="1400" cy="1070" rx="165" ry="33"/>
+    <text class="case-label" x="1400" y="1075">Lưu kết quả học tập</text>
+    <ellipse class="case" cx="700" cy="1125" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="1121"><tspan x="700">Đề xuất dạy bù</tspan><tspan x="700" dy="17">hoặc dạy thay</tspan></text>
+
+    <ellipse class="case" cx="700" cy="1240" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="1236"><tspan x="700">Xem hồ sơ</tspan><tspan x="700" dy="17">và lịch học của con</tspan></text>
+    <ellipse class="case" cx="700" cy="1300" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="1296"><tspan x="700">Thanh toán</tspan><tspan x="700" dy="17">học phí</tspan></text>
+    <ellipse class="case" cx="1400" cy="1300" rx="165" ry="33"/>
+    <text class="case-label" x="1400" y="1305">Hiển thị mã VietQR</text>
+    <ellipse class="case" cx="700" cy="1360" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="1365">Xem lịch sử thanh toán</text>
+    <ellipse class="case" cx="700" cy="1420" rx="165" ry="33"/>
+    <text class="case-label" x="700" y="1416"><tspan x="700">Xem kết quả học tập</tspan><tspan x="700" dy="17">và nhận xét</tspan></text>
+  </g>
+
+  <g class="extension">
+    <line x1="1235" y1="340" x2="865" y2="340"/>
+    <line x1="1235" y1="650" x2="865" y2="650"/>
+    <line x1="1235" y1="870" x2="865" y2="870"/>
+  </g>
+  <g class="relationship">
+    <line x1="865" y1="1070" x2="1235" y2="1070"/>
+    <line x1="865" y1="1300" x2="1235" y2="1300"/>
+  </g>
+  <text class="relationship-label" x="1035" y="329" text-anchor="middle">&lt;&lt;extend&gt;&gt;</text>
+  <text class="relationship-label" x="1035" y="639" text-anchor="middle">&lt;&lt;extend&gt;&gt;</text>
+  <text class="relationship-label" x="1035" y="859" text-anchor="middle">&lt;&lt;extend&gt;&gt;</text>
+  <text class="relationship-label" x="1035" y="1059" text-anchor="middle">&lt;&lt;include&gt;&gt;</text>
+  <text class="relationship-label" x="1035" y="1289" text-anchor="middle">&lt;&lt;include&gt;&gt;</text>
+
+  <text class="subtitle" x="1045" y="1505" text-anchor="middle">extend: chức năng tùy chọn · include: bước bắt buộc của use case chính</text>
+</svg>
