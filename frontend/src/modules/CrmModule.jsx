@@ -335,13 +335,17 @@ export default function CrmModule({ role, notify }) {
   const open = leads.filter(lead => !['enrolled', 'lost'].includes(lead.stage))
   const todo = activities.filter(item => !item.done)
 
-  const onMove = (lead, stage) => {
-    const created = moveLead(lead.id, stage)
+  const onMove = (lead, stage, details) => {
+    if (stage === 'enrolled' && !details && (!lead.student || !lead.value)) {
+      setDialog({ type: 'enroll', lead })
+      return
+    }
+    const created = moveLead(lead.id, stage, details?.classId, details)
     if (created === false) return
     const label = STAGES.find(item => item.id === stage).label
     notify(
       created
-        ? `Đã ghi danh ${lead.student} (${created.studentId}): tự động xếp vào lớp ${created.className}, cập nhật sĩ số, sổ điểm danh/nhận xét và tạo hóa đơn ${created.invoiceId}.`
+        ? `Đã ghi danh ${details?.student || lead.student} (${created.studentId}): tự động xếp vào lớp ${created.className}, cập nhật sĩ số, sổ điểm danh/nhận xét và tạo hóa đơn ${created.invoiceId}.`
         : `Đã chuyển ${lead.parent} sang “${label}”.`,
       created
         ? { label: 'Xem lớp & điểm danh', run: () => navigate('education') }
@@ -386,6 +390,24 @@ export default function CrmModule({ role, notify }) {
         {tab === 'targets' && <Targets targets={targets} leads={leads} />}
       </article>
 
+      {dialog?.type === 'enroll' && (
+        <Modal title="Bổ sung thông tin ghi danh" description={dialog.lead.parent} onClose={() => setDialog('')}>
+          <form className="hm-form" onSubmit={event => {
+            event.preventDefault()
+            const values = Object.fromEntries(new FormData(event.currentTarget))
+            onMove(dialog.lead, 'enrolled', values)
+            setDialog('')
+          }}>
+            <Field label="Tên học viên">{id => <input id={id} name="student" required maxLength={120} defaultValue={dialog.lead.student} />}</Field>
+            <Field label="Học phí (đồng)">{id => <input id={id} name="fee" required type="number" min="1" max="9999999999" />}</Field>
+            <Field label="Lớp học">{id => <select id={id} name="classId" required defaultValue="">
+              <option value="">Chọn lớp tại {dialog.lead.branch}</option>
+              {store.classes.filter(c=>c.branch===dialog.lead.branch).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>}</Field>
+            <button className="button primary" type="submit">Ghi danh và tạo hóa đơn</button>
+          </form>
+        </Modal>
+      )}
       {dialog === 'lead' && <LeadForm role={role} notify={notify} onClose={() => setDialog('')} />}
       {dialog === 'activity' && <ActivityForm role={role} notify={notify} onClose={() => setDialog('')} />}
     </>

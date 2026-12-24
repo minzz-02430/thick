@@ -292,13 +292,20 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     : item)
 
   // Ghi danh: mã học viên là dữ liệu chủ (master data) nối lead → học viên → lớp học → sổ điểm danh/nhận xét → hóa đơn.
-  function moveLead(leadId, stage, preferredClassId) {
-    const item = state.leads.find(entry => entry.id === leadId)
+  function moveLead(leadId, stage, preferredClassId, details) {
+    let item = state.leads.find(entry => entry.id === leadId)
     if (!item || item.stage === stage) return null
     if (!allowed('crm.write') || !owns(item.branch)) return false
+    if (stage === 'enrolled' && details) {
+      item = { ...item, student: String(details.student || '').trim(), value: Number(details.fee) / 1e6 }
+    }
+    if (stage === 'enrolled' && (!item.student?.trim() || !Number.isFinite(item.value) || item.value <= 0)) {
+      denyHandler('Hãy nhập tên học viên và học phí trước khi ghi danh từng hồ sơ.')
+      return false
+    }
     let created = null
     update(current => {
-      const next = { ...current, leads: current.leads.map(entry => entry.id === leadId ? { ...entry, stage } : entry) }
+      const next = { ...current, leads: current.leads.map(entry => entry.id === leadId ? { ...item, stage } : entry) }
       if (stage === 'enrolled' && !current.students.some(student => student.leadId === leadId)) {
         const studentId = nextStudentId(current.students)
         const matchedClass = (preferredClassId && current.classes.find(klass => klass.id === preferredClassId))
@@ -327,7 +334,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
             : klass)
           next.lessons = addStudentToClassLessons(current.lessons, classId, item.student, matchedClass)
         }
-        next.invoices = [invoice(created.invoiceId, studentId, item.student, classLabel, item.branch, item.parent, null, 12, Math.round(item.value * 1e6 / 12), 0, 0, 7), ...current.invoices]
+        next.invoices = [invoice(created.invoiceId, studentId, item.student, classLabel, item.branch, item.parent, null, 1, Math.round(item.value * 1e6), 0, 0, 7), ...current.invoices]
         next.targets = current.targets.map(target => target.branch === item.branch ? { ...target, actual: target.actual + 1 } : target)
         next.org = bumpOrg(current.org, item.branch, item.grade)
       }
@@ -870,7 +877,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     .filter(item => item.role === 'teacher' && current.classes.some(klass => classIds.includes(klass.id) && klass.teacher === item.name))
   function contactsFor(who = actor, current = state) {
     if (!who) return []
-    const active = current.accounts.filter(item => item.status === 'active' && item.username !== who.username)
+    const active = current.accounts.filter(item => item.status === 'active' && item.role !== 'student' && item.username !== who.username)
     if (who.role === 'admin') return active
     if (who.role === 'parent') {
       const classIds = current.students.filter(student => student.parent === who.username).map(student => student.classId)
@@ -913,7 +920,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
 
   // ---- Giao việc ----
   function assigneesFor(who = actor, current = state) {
-    const staff = current.accounts.filter(item => item.status === 'active' && item.role !== 'parent' && item.username !== who?.username)
+    const staff = current.accounts.filter(item => item.status === 'active' && !['parent','student'].includes(item.role) && item.username !== who?.username)
     if (who?.role === 'admin') return staff.filter(item => item.role === 'manager')
     if (who?.role === 'manager') return staff.filter(item => item.branch === who.branch && !['admin', 'manager'].includes(item.role))
     return []

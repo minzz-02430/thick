@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import logoFull from '../assets/logo-full.png'
-import { DEMO_MODE, changePassword, login, logout, registerParent, requestOtp, resetWithOtp } from './store'
+import { changePassword, login, logout, registerParent } from './store'
 
 const SYMBOLS = ['π', '∑', '√', '∫', '∞', 'Δ', 'θ', '÷', 'x²', '≈']
 
@@ -108,39 +108,10 @@ function RegisterPane({ go }) {
 }
 
 function ForgotPane({ go }) {
-  const [values, bind] = useForm({ username: '', email: '', code: '', password: '' })
-  const [sent, setSent] = useState('')
-  const [state, setState] = useState({ text: '' })
-  const submit = async event => {
-    event.preventDefault()
-    if (!sent) {
-      const result = await requestOtp(values.username, values.email)
-      if (!result.ok) return setState({ text: result.message })
-      setSent(result.code)
-      return setState({ ok: true, text: 'Đã gửi mã OTP tới email đăng ký. Mã có hiệu lực 5 phút.' })
-    }
-    const result = await resetWithOtp(values.email, values.code, values.password)
-    if (!result.ok) return setState({ text: result.message })
-    return go('login', { ok: true, text: 'Đã đặt lại mật khẩu. Mời bạn đăng nhập.' })
-  }
   return (
     <section className="auth-pane">
       <h2>Khôi phục mật khẩu</h2>
-      <p className="auth-subtitle">Xác minh bằng mã OTP 6 số gửi tới email đã đăng ký.</p>
-      <form onSubmit={submit}>
-        <Input label="Tên đăng nhập" {...bind('username')} required disabled={Boolean(sent)} />
-        <Input label="Email đã đăng ký" {...bind('email')} type="email" required disabled={Boolean(sent)} />
-        {sent && (
-          <>
-            {DEMO_MODE && <p className="demo-hint"><strong>Chế độ demo:</strong> mã OTP là <strong>{sent}</strong> (bản thật gửi qua email).</p>}
-            <Input label="Mã OTP" {...bind('code')} inputMode="numeric" pattern="[0-9]{6}" required placeholder="6 chữ số" />
-            <Input label="Mật khẩu tạm" {...bind('current')} type="password" required autoComplete="current-password" />
-        <Input label="Mật khẩu mới" {...bind('password')} type="password" required minLength={8} placeholder="Ít nhất 8 ký tự, có chữ và số" />
-          </>
-        )}
-        <Message state={state} />
-        <button className="auth-submit" type="submit">{sent ? 'Đặt lại mật khẩu' : 'Gửi mã OTP'}</button>
-      </form>
+      <p className="auth-subtitle">Chức năng gửi OTP chưa được cấu hình. Hãy liên hệ Ban giám đốc để nhận mật khẩu tạm.</p>
       <p className="auth-switch">Nhớ mật khẩu? <button className="auth-link" type="button" onClick={() => go('login')}>Quay lại đăng nhập</button></p>
     </section>
   )
@@ -161,6 +132,7 @@ function ChangePane() {
       <h2>Đổi mật khẩu lần đầu</h2>
       <p className="auth-subtitle">Tài khoản đang dùng mật khẩu tạm do Ban giám đốc cấp. Hãy đặt mật khẩu riêng để tiếp tục.</p>
       <form onSubmit={submit}>
+        <Input label="Mật khẩu tạm" {...bind('current')} type="password" required autoComplete="current-password" />
         <Input label="Mật khẩu mới" {...bind('password')} type="password" required minLength={8} placeholder="Ít nhất 8 ký tự, có chữ và số" />
         <Input label="Nhập lại mật khẩu mới" {...bind('confirm')} type="password" required minLength={8} />
         <Message state={state} />

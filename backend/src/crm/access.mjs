@@ -46,7 +46,7 @@ function scope(data, actor) {
   view.messages=data.messages.filter(m=>view.threads.some(t=>t.id===m.threadId));
   view.tasks=data.tasks.filter(t=>[t.assigner,t.assignee].includes(username));
   if(!admin) {
-    const contacts=new Set(createModel(view,actor,0).contactsFor().map(a=>a.username));
+    const contacts=new Set(createModel(view,actor,0).contactsFor().filter(a=>a.role!=='student').map(a=>a.username));
     view.accounts=data.accounts.filter(a=>contacts.has(a.username)||a.username===username)
       .map(({username,name,branch,role,status})=>({username,name,branch,role,status}));
   }
@@ -96,6 +96,7 @@ function run(data,actor,revision,action,args) {
     ensure(Array.isArray(b) && b.length===lesson.students.length && b.every((s,i)=>s.name===lesson.students[i].name));
     args[1]=b.map((s,i)=>({...lesson.students[i],status:s.status,comment:String(s.comment??'').slice(0,2000),score:String(s.score??'')}));
   }
+  if(action==='addTicket' && actor.role!=='parent')ensure(['admin','sales','manager'].includes(actor.role));
   if(action==='addTicket' && actor.role==='parent')args[0]={parent:actor.name,parentUser:actor.username,phone:actor.phone,
     type:a.type,content:a.content,channel:'Website',student:a.student,branch:actor.branch||view.students[0]?.branch||BRANCHES[0]};
   if(action==='setTicket')ensure(Object.keys(b).every(k=>['status','owner','reply'].includes(k))&&['new','processing','done'].includes(b.status));

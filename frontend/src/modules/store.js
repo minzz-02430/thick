@@ -81,14 +81,6 @@ export async function registerParent({username, email, name, phone, password}) {
     return { ok:true, linked:false }
   } catch(error) { return fail(error) }
 }
-export async function requestOtp(username,email) {
-  try { await api('/auth/forgot',{email}); return {ok:true,code:'sent'} }
-  catch(error) { return fail(error) }
-}
-export async function resetWithOtp(email, code, newPassword) {
-  try { await api('/auth/verify-otp',{email,code,newPassword}); return {ok:true} }
-  catch(error) { return fail(error) }
-}
 export async function createAccount(values) {
   try {
     await queue

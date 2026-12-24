@@ -39,7 +39,23 @@ router.patch('/users/:id',requireRole('admin'),async (req,res)=>{
   ensure(Number.isSafeInteger(id)&&id>0&&id!==req.user.id,400);
   const {role,status,reset}=req.body;
   let temp;
-  if(reset===true){
+  if(req.body.studentId!==undefined){
+    const studentId=Number(req.body.studentId);
+    ensure(Number.isSafeInteger(studentId)&&studentId>0,400);
+    const conn=await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [[parent]]=await conn.execute("SELECT id FROM users WHERE id=? AND role='parent' AND status<>'locked' FOR UPDATE",[id]);
+      const [[student]]=await conn.execute('SELECT branch FROM students WHERE id=?',[studentId]);
+      ensure(parent && student,404,'Không tìm thấy phụ huynh hoặc học viên.');
+      const [result]=await conn.execute('INSERT IGNORE INTO parent_student(parent_id,student_id) VALUES(?,?)',[id,studentId]);
+      ensure(result.affectedRows===1,409,'Học viên này đã được liên kết.');
+      await conn.execute("UPDATE users SET status='active',branch=COALESCE(branch,?) WHERE id=?",[student.branch || 'Nguyễn Chí Thanh',id]);
+      await conn.execute('INSERT INTO audit_log(user_id,action) VALUES(?,?)',[req.user.id,'Liên kết phụ huynh #'+id+' với học viên #'+studentId]);
+      await conn.commit();
+    }catch(e){await conn.rollback();throw e;}
+    finally{conn.release();}
+  }else if(reset===true){
     temp='Hmt'+randomBytes(10).toString('hex')+'7';
     const [result]=await pool.execute('UPDATE users SET password_hash=?,must_change_password=1,token_version=token_version+1 WHERE id=?',[await bcrypt.hash(temp,10),id]);
     ensure(result.affectedRows===1,404);

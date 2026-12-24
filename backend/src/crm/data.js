@@ -118,7 +118,7 @@ async function readData(conn, extra) {
   }
   const stages={new:'new', consulting:'contacted', converted:'enrolled',cancelled:'lost'};
   merge('leads',db.leads,(r,old)=>({
-    grade:GRADE_GROUPS[0],student:'',course:'',channel:'',value:0,...old,id:old.id||uid('L',r.id),dbId:r.id,
+    grade:'',student:'',course:'',channel:'',value:0,...old,id:old.id||uid('L',r.id),dbId:r.id,
     parent:r.fullname,phone:r.phone||'',email:r.email || '',branch:r.branch||firstBranch,owner:old.owner||user(r.assigned_to)?.name||'',
     stage:r.status==='consulting' && old.stage==='trial'?'trial':stages[r.status],daysAgo:Math.max(0,Math.floor((Date.now()-ms(r.created_at))/86400000))
   }));

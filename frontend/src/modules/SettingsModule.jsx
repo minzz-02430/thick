@@ -58,7 +58,7 @@ function AccountForm({ onClose, onCreated }) {
   )
 }
 
-function Accounts({ accounts, me }) {
+function Accounts({ accounts, me, students }) {
   const [query, setQuery] = useState('')
   const [role, setRole] = useState('all')
   const [dialog, setDialog] = useState(null)
@@ -105,7 +105,9 @@ function Accounts({ accounts, me }) {
                   <td><Badge tone={tone}>{label}</Badge>{item.mustChange && <Badge tone="blue">Chưa đổi mật khẩu tạm</Badge>}</td>
                   <td>{item.lastLogin ? `${formatDate(item.lastLogin)} ${formatTime(item.lastLogin)}` : 'Chưa đăng nhập'}</td>
                   <td className="hm-row-actions">
-                    {item.status === 'pending' && <button type="button" className="button small primary" onClick={async () => { if (await patchAccountByAdmin(item.username, { status: 'active' }, 'Kích hoạt')) toast(`Đã kích hoạt tài khoản ${item.username}.`) }}>Kích hoạt</button>}
+                    {item.role === 'parent' && item.status !== 'locked' && (
+                      <button type="button" className="button small" onClick={() => setDialog({type:'link', item})}>Liên kết học viên</button>
+                    )}
                     <button type="button" className="button small" disabled={self} onClick={() => reset(item.username)}>Đặt lại mật khẩu</button>
                     {!self && item.status !== 'pending' && (
                       <button type="button" className="button small" onClick={async () => { if (await patchAccountByAdmin(item.username, { status: item.status === 'locked' ? 'active' : 'locked' }, item.status === 'locked' ? 'Mở khóa' : 'Khóa')) toast(`${item.status === 'locked' ? 'Đã mở khóa' : 'Đã khóa'} tài khoản ${item.username}.`) }}>
@@ -120,6 +122,25 @@ function Accounts({ accounts, me }) {
         </table>
       </div>
       <Pager pager={pager} />
+      {dialog?.type === 'link' && (
+        <Modal title="Liên kết học viên" onClose={() => setDialog(null)}>
+          <form className="hm-form" onSubmit={async event => {
+            event.preventDefault()
+            const studentId = Number(new FormData(event.currentTarget).get('studentId'))
+            if (await patchAccountByAdmin(dialog.item.username, { studentId })) {
+              setDialog(null)
+              toast('Đã liên kết học viên và kích hoạt tài khoản phụ huynh.')
+            }
+          }}>
+            <p>Xác minh quan hệ của {dialog.item.name} ({dialog.item.email}) trước khi cấp quyền xem hồ sơ và học phí.</p>
+            <Field label="Học viên">{id => <select id={id} name="studentId" required defaultValue="">
+              <option value="">Chọn đúng học viên</option>
+              {students.filter(s => s.dbId).map(s => <option key={s.id} value={s.dbId}>{s.id} · {s.name} · {s.branch}</option>)}
+            </select>}</Field>
+            <button type="submit" className="button primary">Xác nhận liên kết</button>
+          </form>
+        </Modal>
+      )}
       {dialog?.type === 'create' && <AccountForm onClose={() => setDialog(null)} onCreated={result => setDialog({ type: 'temp', ...result })} />}
       {dialog?.type === 'temp' && <TempPassword result={dialog} onClose={() => setDialog(null)} />}
     </>
@@ -186,7 +207,7 @@ export default function SettingsModule({ role, me }) {
             : [['general', 'Chung']]} />
         </div>
         {tab === 'general' && <General key={JSON.stringify(store.settings.bank) + store.settings.center.name} settings={store.settings} isAdmin={isAdmin} />}
-        {tab === 'accounts' && isAdmin && <Accounts accounts={store.accounts} me={me} />}
+        {tab === 'accounts' && isAdmin && <Accounts accounts={store.accounts} me={me} students={store.students} />}
         {tab === 'audit' && isAdmin && (
           <>
             {!store.auditLog.length && <Empty icon="fa-clipboard-list">Chưa có thao tác nào được ghi lại.</Empty>}
