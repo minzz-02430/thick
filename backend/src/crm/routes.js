@@ -1,0 +1,57 @@
+const express=require('express');
+const { pool }=require('../config/db');
+const { authenticateToken,requireRole }=require('../middlewares/authMiddleware');
+const { readData }=require('./data');
+const { ensure }=require('./errors');
+const { persist }=require('./persist');
+const bcrypt=require('bcryptjs');
+const { randomBytes }=require('node:crypto');
+const router=express.Router();
+router.use(authenticateToken);
+
+async function dashboard(req,res) {
+  const {scope,actorFor,run}=await import('./access.mjs');
+  const command=req.method==='POST';
+  const conn=await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [[workspace]]=await conn.query('SELECT revision,extra FROM crm_workspace WHERE id=1'+(command?' FOR UPDATE':''));
+    const revision=Number(workspace.revision);
+    if(command)ensure(revision===req.body?.revision,409,'Dữ liệu đã thay đổi ở cửa sổ khác. Hãy thử lại.');
+    const data=await readData(conn,typeof workspace.extra==='string'?JSON.parse(workspace.extra):workspace.extra);
+    const actor=actorFor(data,req.user.id);
+    const next=command?run(data,actor,revision,req.body.action,req.body.args):data;
+    if(command)await persist(conn,data,next,actor,revision,req.body.action);
+    const view=scope(next,actor);
+    await conn.commit();
+    res.json({status:'success',data:{actor,state:view,revision:revision+Number(command)}});
+  }catch(error){
+    await conn.rollback();
+    if(error.code==='ER_LOCK_DEADLOCK'||error.code==='ER_LOCK_WAIT_TIMEOUT')error.statusCode=409;
+    throw error;
+  }finally{conn.release();}
+}
+router.get('/',dashboard);
+router.post('/actions',dashboard);
+
+router.patch('/users/:id',requireRole('admin'),async (req,res)=>{
+  const id=Number(req.params.id);
+  ensure(Number.isSafeInteger(id)&&id>0&&id!==req.user.id,400);
+  const {role,status,reset}=req.body;
+  let temp;
+  if(reset===true){
+    temp='Hmt'+randomBytes(10).toString('hex')+'7';
+    const [result]=await pool.execute('UPDATE users SET password_hash=?,must_change_password=1,token_version=token_version+1 WHERE id=?',[await bcrypt.hash(temp,10),id]);
+    ensure(result.affectedRows===1,404);
+  }else if(status){
+    ensure(['locked','active'].includes(status),400);
+    const [result]=await pool.execute('UPDATE users SET status=?,token_version=token_version+1 WHERE id=?',[status,id]);
+    ensure(result.affectedRows===1,404);
+  }else{
+    ensure(['admin','manager','teacher','sales','assistant'].includes(role),400);
+    const [result]=await pool.execute("UPDATE users SET role=?,token_version=token_version+1 WHERE id=? AND role NOT IN ('parent','student') AND (branch IS NOT NULL OR username LIKE 'demo.%' OR ?='admin')",[role==='teacher'?'tutor':role,id,role]);
+    ensure(result.affectedRows===1,400,'Tài khoản cần được gán cơ sở trước khi đổi vai trò.');
+  }
+  res.json({status:'success',data:{temp}});
+});
+module.exports=router;
