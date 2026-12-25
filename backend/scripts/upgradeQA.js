@@ -2,8 +2,10 @@
 async function upgradeQA(conn) {
   const [columns] = await conn.query(`SELECT TABLE_NAME AS tbl, COLUMN_NAME AS col, COLUMN_TYPE AS kind
     FROM information_schema.columns WHERE table_schema=DATABASE()
-    AND table_name IN ('users','attendance_reports','grades','invoices')`);
+    AND table_name IN ('users','attendance_reports','grades','invoices','classes')`);
   const type = (table, field) => columns.find(c=>c.tbl===table && c.col===field)?.kind;
+  if (!type('classes','branch'))
+    await conn.query('ALTER TABLE classes ADD COLUMN branch VARCHAR(80) NULL');
   if (!type('invoices','paid_at'))
     await conn.query('ALTER TABLE invoices ADD COLUMN paid_at DATETIME NULL');
   if (!type('users','last_login_at'))

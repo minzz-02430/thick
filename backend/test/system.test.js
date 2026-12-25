@@ -13,7 +13,7 @@ let registeredUser;
 let createdReport;
 let createdLead;
 let createdContract;
-let financeContract = { id: 71, total_amount: '100.00', paid_amount: '0.00' };
+let financeContract = { id: 71, branch:'A', total_amount: '100.00', paid_amount: '0.00' };
 let financeTransactionState = null;
 let financeTransactionEvents = [];
 let failFinanceNotification = false;
@@ -36,7 +36,7 @@ pool.execute = async (sql, params) => {
     const user = registeredUser?.id === Number(params[0])
       ? registeredUser
       : testUsers[params[0]];
-    return [[user ? { id: user.id, email: user.email, role: user.role } : undefined]
+    return [[user ? { id: user.id, email: user.email, role: user.role, branch:user.role==="manager"?"A":null } : undefined]
       .filter(Boolean)];
   }
 
@@ -579,7 +579,7 @@ test('backend health, authentication, and report APIs', async (t) => {
   assert.equal(financeOpenAmount, 100);
   assert.equal(financeTransactionEvents.slice(-2).join(','), 'rollback,release');
 
-  financeContract = { id: 71, total_amount: '200.00', paid_amount: '100.00' };
+  financeContract = { id: 71, branch:'A', total_amount: '200.00', paid_amount: '100.00' };
   financeOpenAmount = 0;
   failFinanceNotification = true;
   const failedTransaction = await request('POST', '/api/v1/finance/invoices', {
@@ -614,6 +614,9 @@ test('backend health, authentication, and report APIs', async (t) => {
     managerToken,
   );
   assert.equal(managerRevenue.status, 200);
+  for (const path of ['revenue','kpis']) {
+    assert.equal((await request('GET', '/api/v1/finance/dashboard/'+path+'?branch=B', undefined, managerToken)).status,403);
+  }
   assert.equal((await request(
     'GET',
     '/api/v1/finance/dashboard/revenue',

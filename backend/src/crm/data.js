@@ -4,7 +4,7 @@ const fields = {
   "users": "id role username email name phone branch status must_change_password last_login_at",
   "students": "id name grade branch date_of_birth created_at",
   "parent_student": "student_id parent_id",
-  "classes": "id name teacher_id status",
+  "classes": "id name teacher_id status branch",
   "schedules": "id class_id day_of_week start_time end_time location status",
   "enrollments": "id student_id class_id status",
   "attendance_reports": "id enrollment_id lesson_date attendance_status note crm_lesson schedule_id",
@@ -91,7 +91,7 @@ async function readData(conn, extra) {
     const tutor=user(row.teacher_id);
     return {group:GRADE_GROUPS[0],capacity:20,...old,id:old.id||uid('C',row.id),dbId:row.id,name:row.name,
       teacher:tutor?.name || old.teacher || 'Chưa phân công',teacherUser:tutor?.username || old.teacherUser || null,
-      branch:old.branch || tutor?.branch || firstBranch,size:0};
+      branch:row.branch || old.branch || tutor?.branch || firstBranch,size:0};
   });
   const klass = id => classes.find(c=>c.dbId===id);
   for (const s of people) {

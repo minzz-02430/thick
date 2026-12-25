@@ -1,5 +1,5 @@
 const express = require('express');
-const { authenticateToken, requireRoles } = require('../../middlewares/authMiddleware');
+const { authenticateToken, scopeToBranch, requireRoles } = require('../../middlewares/authMiddleware');
 const financeController = require('./financeController');
 
 const router = express.Router();
@@ -15,6 +15,7 @@ router.get(
   '/dashboard/revenue',
   authenticateToken,
   requireRoles('admin', 'manager'),
+  scopeToBranch,
   financeController.getMonthlyRevenue,
 );
 
@@ -22,6 +23,7 @@ router.get(
   '/dashboard/kpis',
   authenticateToken,
   requireRoles('admin', 'manager'),
+  scopeToBranch,
   financeController.getDashboardKpis,
 );
 

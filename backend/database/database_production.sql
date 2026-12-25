@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS classes (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   course_id INT UNSIGNED NOT NULL,
   teacher_id INT UNSIGNED NULL,
+  branch VARCHAR(80) NULL,
   name VARCHAR(120) NOT NULL,
   description TEXT NULL,
   status ENUM('planned', 'active', 'paused', 'completed', 'cancelled')

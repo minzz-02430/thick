@@ -71,7 +71,7 @@ async function createInvoice(req, res, next) {
 
 async function getMonthlyRevenue(req, res, next) {
   try {
-    const revenue = await financeService.getCurrentMonthRevenue();
+    const revenue = await financeService.getCurrentMonthRevenue(req.branchScope);
     return res.status(200).json({
       status: 'success',
       totalRevenue: revenue.totalRevenue,
@@ -84,7 +84,7 @@ async function getMonthlyRevenue(req, res, next) {
 
 async function getDashboardKpis(req, res, next) {
   try {
-    const kpis = await financeService.getDashboardKpis();
+    const kpis = await financeService.getDashboardKpis(req.branchScope);
 
     return res.status(200).json({
       status: 'success',

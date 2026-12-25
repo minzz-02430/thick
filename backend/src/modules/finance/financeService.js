@@ -138,15 +138,18 @@ async function createInvoice({ contractId, amountPaid, paymentMethod, cashierId,
   }
 }
 
-async function getCurrentMonthRevenue() {
+async function getCurrentMonthRevenue(branch=null) {
   const [rows] = await pool.execute(
     `SELECT
        DATE_FORMAT(DATE_ADD(COALESCE(paid_at,created_at), INTERVAL 7 HOUR), '%Y-%m') AS month,
        COALESCE(SUM(amount_paid), 0.00) AS totalRevenue
      FROM invoices
      WHERE status = 'paid'
+       AND (? IS NULL OR contract_id IN (
+         SELECT ct.id FROM contracts ct JOIN students s ON s.id=ct.student_id WHERE s.branch=?
+       ))
        AND DATE_FORMAT(DATE_ADD(COALESCE(paid_at,created_at), INTERVAL 7 HOUR), '%Y-%m') = DATE_FORMAT(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR), '%Y-%m')
-     GROUP BY DATE_FORMAT(DATE_ADD(COALESCE(paid_at,created_at), INTERVAL 7 HOUR), '%Y-%m')`,
+     GROUP BY DATE_FORMAT(DATE_ADD(COALESCE(paid_at,created_at), INTERVAL 7 HOUR), '%Y-%m')`, [branch,branch],
   );
 
   if (rows.length === 0) {
@@ -166,13 +169,13 @@ async function getCurrentMonthRevenue() {
   };
 }
 
-async function getDashboardKpis() {
+async function getDashboardKpis(branch=null) {
   const [rows] = await pool.execute(
     `SELECT
        (
          SELECT COUNT(*)
          FROM students AS s
-         WHERE EXISTS (
+         WHERE (? IS NULL OR s.branch=?) AND EXISTS (
            SELECT 1
            FROM enrollments AS e
            WHERE e.student_id = s.id
@@ -182,12 +185,13 @@ async function getDashboardKpis() {
        (
          SELECT COUNT(*)
          FROM classes AS c
-         WHERE c.status = 'active'
+         WHERE c.status = 'active' AND (? IS NULL OR c.branch=?)
        ) AS active_classes,
        (
          SELECT COALESCE(SUM(ct.total_amount), 0.00)
-         FROM contracts AS ct
-       ) AS total_contract_amount`,
+         FROM contracts AS ct JOIN students s ON s.id=ct.student_id
+         WHERE (? IS NULL OR s.branch=?)
+       ) AS total_contract_amount`, [branch,branch,branch,branch,branch,branch],
   );
 
   const kpis = rows[0];

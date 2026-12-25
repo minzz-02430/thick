@@ -23,7 +23,7 @@ async function persist(conn, before, after, actor, revision, action) {
     const teacher=after.accounts.find(a=>a.role==='teacher' && a.branch===c.branch && a.name===c.teacher);
     c.teacherUser=teacher?.username || null;
     const course=await sql("INSERT INTO courses(name,fee) VALUES(?,0)",[c.name]);
-    c.dbId=(await sql("INSERT INTO classes(course_id,teacher_id,name,status) VALUES(?,?,?,'active')",[course.insertId,teacher?.dbId||null,c.name])).insertId;
+    c.dbId=(await sql("INSERT INTO classes(course_id,teacher_id,name,branch,status) VALUES(?,?,?,?,'active')",[course.insertId,teacher?.dbId||null,c.name,c.branch])).insertId;
   }
   for(const s of modified('students')){
     const prior=old('students',s);
