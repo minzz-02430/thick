@@ -230,7 +230,8 @@ router.post('/invoices/:id/pay', requireRole('parent'), handle(async (req, res) 
   if (!invoice) fail('Không tìm thấy hóa đơn', 404);
   if (invoice.status !== 'pending') fail('Hóa đơn không còn ở trạng thái chờ thanh toán', 409);
 
-  await pool.execute("UPDATE invoices SET status = 'awaiting' WHERE id = ? AND status = 'pending'", [invoice.id]);
+  const [marked] = await pool.execute("UPDATE invoices SET status = 'awaiting' WHERE id = ? AND status = 'pending'", [invoice.id]);
+  if(marked.affectedRows!==1)fail('Hóa đơn đã thay đổi',409);
   await audit(req, `Phụ huynh báo đã thanh toán hóa đơn ${invoice.invoice_number}`);
   const [staff] = await pool.execute(
     "SELECT id FROM users WHERE role = 'manager' AND branch = ? AND status = 'active'", [invoice.branch],
@@ -254,9 +255,9 @@ router.post('/invoices/:id/confirm-payment', requireRole('admin', 'manager'), sc
     const [marked] = await connection.execute("UPDATE invoices SET status = 'paid', paid_at = UTC_TIMESTAMP(), cashier_id = ? WHERE id = ? AND status <> 'paid'", [req.user.id, invoice.id]);
     if (marked.affectedRows !== 1) fail('Hóa đơn đã được xác nhận trước đó', 409);
     await connection.execute(
-      `UPDATE contracts SET paid_amount = paid_amount + ?, payment_status = IF(paid_amount >= total_amount, 'paid', 'partially_paid')
+      `UPDATE contracts SET payment_status = IF(paid_amount + ? >= total_amount, 'paid', 'partially_paid'), paid_amount = paid_amount + ?
        WHERE id = (SELECT contract_id FROM invoices WHERE id = ?)`,
-      [invoice.amount_paid, invoice.id],
+      [invoice.amount_paid, invoice.amount_paid, invoice.id],
     );
     await connection.commit();
   } catch (error) {

@@ -22,7 +22,7 @@ async function createRequest({ userId, type, description }) {
   };
 }
 
-async function getPendingRequests() {
+async function getPendingRequests(branch=null) {
   const [requests] = await pool.execute(
     `SELECT
        cr.id,
@@ -34,27 +34,27 @@ async function getPendingRequests() {
        cr.created_at
      FROM customer_requests AS cr
      INNER JOIN users AS u ON u.id = cr.user_id
-     WHERE cr.status = 'pending'
-     ORDER BY cr.created_at ASC, cr.id ASC`,
+     WHERE cr.status = 'pending' AND (? IS NULL OR u.branch=?)
+     ORDER BY cr.created_at ASC, cr.id ASC`, [branch,branch],
   );
 
   return requests;
 }
 
-async function updateRequestStatus(requestId, status) {
+async function updateRequestStatus(requestId, status, branch=null) {
   await pool.execute(
     `UPDATE customer_requests
      SET status = ?
-     WHERE id = ?`,
-    [status, requestId],
+     WHERE id = ? AND (? IS NULL OR user_id IN (SELECT id FROM users WHERE branch=?))`,
+    [status, requestId,branch,branch],
   );
 
   const [requests] = await pool.execute(
     `SELECT id, user_id, type, description, status, created_at
      FROM customer_requests
-     WHERE id = ?
+     WHERE id = ? AND (? IS NULL OR user_id IN (SELECT id FROM users WHERE branch=?))
      LIMIT 1`,
-    [requestId],
+    [requestId,branch,branch],
   );
 
   if (requests.length === 0) {

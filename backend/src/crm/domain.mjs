@@ -66,6 +66,10 @@ const invoice = (id, studentId, student, classLabel, branch, parent, parentUser,
   dueDate: Date.now() + dueInDays * DAY, status: 'pending', paidAt: null, remindedAt: null, ...more,
 })
 
+export function remainingDays(date, now = Date.now()) {
+  return Math.floor(Date.parse(date)/DAY) - Math.floor((now+7*HOUR)/DAY)
+}
+
 export function monthKey(time = Date.now()) {
   const date = new Date(Number(time) + 7 * HOUR)
   return `${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()}`
@@ -118,6 +122,7 @@ export const actions = Object.freeze([
   "updateTransaction",
   "restoreTransaction",
   "toggleAutomation",
+  "scheduleRenewal",
   "setRenewal"
 ])
 export function createModel(initial, actor, revision, denyHandler = () => {}) {
@@ -293,6 +298,13 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     let item = state.leads.find(entry => entry.id === leadId)
     if (!item || item.stage === stage) return null
     if (!allowed('crm.write') || !owns(item.branch)) return false
+    if (stage === 'enrolled' && !state.students.some(s=>s.leadId===leadId)) {
+      const selected = preferredClassId ? state.classes.find(c=>c.id===preferredClassId) : findClassForLead(state.classes,item)
+      if (!selected || selected.size>=selected.capacity) {
+        denyHandler('Cần chọn lớp còn chỗ để ghi danh.',409)
+        return false
+      }
+    }
     if (stage === 'enrolled' && details) {
       item = { ...item, student: String(details.student || '').trim(), value: Number(details.fee) / 1e6 }
     }
@@ -386,6 +398,11 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     if (!allowed('student.write') || !owns(student.branch)) return false
     const prevStatus = student.status || 'Đang học'
     if (prevStatus === status) return true
+    const assigned = state.classes.find(k=>k.id===student.classId)
+    if (status==='Đang học' && assigned && assigned.size>=assigned.capacity) {
+      denyHandler('Lớp đã đủ sĩ số.',409)
+      return false
+    }
     const wasActive = prevStatus === 'Đang học'
     const nextActive = status === 'Đang học'
     const klass = student.classId ? state.classes.find(item => item.id === student.classId) : null
@@ -420,6 +437,10 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     const oldClassId = student.classId
     const oldClass = oldClassId ? state.classes.find(item => item.id === oldClassId) : null
     const active = (student.status || 'Đang học') === 'Đang học'
+    if (active && targetClass && targetClass.size >= targetClass.capacity) {
+      denyHandler('Lớp đã đủ sĩ số.',409)
+      return false
+    }
     const transferEntry = {
       fromClassId: oldClassId || null,
       fromClassName: oldClass?.name || 'Chưa xếp lớp',
@@ -548,12 +569,13 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     return { ok: true, createdClass }
   }
 
+  const normalizeSalary = raw => Number.isFinite(raw) && raw>0 ? (raw>=100000 ? Math.round(raw / 1e5) / 10 : raw) : 0
   function addStaff(input) {
     if (!allowed('staff.write') || !owns(input.branch)) return null
     const rawSalary = parseVndNumber(input.salary)
     // Hỗ trợ cả nhập theo đồng có định dạng ("12.000.000") lẫn nhập theo triệu đồng (12).
-    const salaryMillions = rawSalary >= 100000 ? Math.round(rawSalary / 1e5) / 10 : (rawSalary || 10)
-    const record = { ...input, id: nextId(state.staff, 'NS', 2), status: 'Đang làm việc', checkIn: '—', sessions: 0, kpi: 0, salary: salaryMillions, payroll: 'Chờ duyệt' }
+    const salaryMillions = actor.role==='admin' ? normalizeSalary(rawSalary) : 0
+    const record = { ...input, id: nextId(state.staff, 'NS', 2), status: 'Đang làm việc', checkIn: '—', sessions: 0, kpi: 0, salary: salaryMillions, payroll: salaryMillions ? 'Chờ duyệt' : 'Chưa thiết lập' }
     update(current => withAudit({ ...current, staff: [...current.staff, record] }, `Thêm nhân sự ${record.name}`))
     return record
   }
@@ -564,7 +586,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     const nextBranch = input.branch || existing.branch
     if (!allowed('staff.write') || !owns(existing.branch) || !owns(nextBranch)) return null
     const rawSalary = input.salary !== undefined ? parseVndNumber(input.salary) : existing.salary
-    const salaryMillions = rawSalary >= 100000 ? Math.round(rawSalary / 1e5) / 10 : (rawSalary || existing.salary)
+    const salaryMillions = actor.role==='admin' && input.salary!==undefined ? normalizeSalary(rawSalary) : existing.salary
     const updatedRecord = {
       ...existing,
       name: input.name !== undefined ? input.name.trim() : existing.name,
@@ -575,6 +597,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       status: input.status || existing.status,
       joined: input.joined || existing.joined,
       salary: salaryMillions,
+      payroll: salaryMillions===existing.salary ? existing.payroll : salaryMillions ? 'Chờ duyệt' : 'Chưa thiết lập',
     }
     const done = update(current => withAudit({
       ...current,
@@ -596,6 +619,8 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
 
   function approvePayroll(ids) {
     if (!allowed('payroll.approve')) return false
+    if (!Array.isArray(ids) || !ids.length || new Set(ids).size!==ids.length ||
+        !ids.every(id=>state.staff.some(s=>s.id===id && s.payroll==='Chờ duyệt' && s.salary>0))) return false
     const branches = [...new Set(state.staff.filter(item => ids.includes(item.id)).map(item => item.branch))]
     return update(current => withAudit(withNotes({
       ...current, staff: current.staff.map(item => ids.includes(item.id) ? { ...item, payroll: 'Đã duyệt' } : item),
@@ -765,7 +790,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
   // Phiếu thu cho học viên chưa thu tiền: tạo khoản chờ phụ huynh thanh toán (hóa đơn pending).
   // Chỉ khi phụ huynh chuyển khoản và quản lý/kế toán xác nhận (confirmInvoice) mới ghi "đã thu" vào dòng tiền.
   function addPendingReceipt(student, { category, note, branch, payer, classLabel, date }, value) {
-    const at = date ? new Date(`${date}T09:00:00`).getTime() || Date.now() : Date.now()
+    const at = date ? new Date(`${date}T09:00:00+07:00`).getTime() || Date.now() : Date.now()
     const id = nextId(state.invoices, 'HD')
     const parentUser = student.parent || null
     const record = invoice(id, student.id, student.name, classLabel.trim() || student.grade, branch, payer.trim() || student.parentName, parentUser,
@@ -794,7 +819,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     }
     if (student) return addPendingReceipt(student, { category, note, branch, payer, classLabel, date }, value)
     const id = nextId(state.transactions.filter(item => item.type === type), type === 'income' ? 'PT' : 'PC', 3)
-    const at = date ? new Date(`${date}T09:00:00`).getTime() || Date.now() : Date.now()
+    const at = date ? new Date(`${date}T09:00:00+07:00`).getTime() || Date.now() : Date.now()
     const record = {
       id, type, category, amount: value, branch, note, at, by: actor.name,
       payer: payer.trim() || (type === 'income' ? (studentName ? `PH em ${studentName}` : `Khách nộp tại ${branch}`) : `Chi vận hành ${branch}`),
@@ -931,7 +956,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
   function addTask({ title, description, assignee, priority, due }) {
     if (!allowed('task.assign') || !assigneesFor().some(item => item.username === assignee)) return null
     const target = state.accounts.find(item => item.username === assignee)
-    const record = { id: nextId(state.tasks, 'CV', 2), title: title.trim(), description, assignee, assigner: actor.username, branch: target.branch, priority, due: new Date(due).getTime(), status: 'new', comments: [] }
+    const record = { id: nextId(state.tasks, 'CV', 2), title: title.trim(), description, assignee, assigner: actor.username, branch: target.branch, priority, due: Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(due) ? due+'T23:59:59+07:00' : due), status: 'new', comments: [] }
     update(current => withNotes({ ...current, tasks: [record, ...current.tasks] }, [{ toUser: assignee, type: 'task', title: 'Bạn được giao việc mới', body: record.title, tab: 'tasks' }]))
     return record
   }
@@ -964,16 +989,23 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
   // Nhập danh sách nhân sự từ CSV (cột: Họ tên, Vị trí, SĐT, Hợp đồng, Lương triệu). Dòng thiếu tên hoặc sai SĐT bị bỏ qua.
   function importStaff(rows, branch) {
     if (!allowed('staff.write') || !owns(branch)) return { added: 0, skipped: rows.length }
-    const valid = rows.filter(row => row.name?.trim() && /^0\d{9}$/.test(digits(row.phone)) && !state.staff.some(item => digits(item.phone) === digits(row.phone)))
+    const seen = new Set(state.staff.filter(s=>s.branch===branch).map(s=>digits(s.phone)))
+    const valid = rows.filter(row => {
+      if (!row || typeof row.name!=="string" || typeof row.phone!=="string") return false
+      const phone = digits(row.phone)
+      if (!row.name?.trim() || !/^0\d{9}$/.test(phone) || seen.has(phone)) return false
+      seen.add(phone)
+      return true
+    })
     update(current => withAudit({
       ...current,
       staff: [...current.staff, ...valid.map((row, index) => {
         const rawSal = parseVndNumber(row.salary)
-        const salMillions = rawSal >= 100000 ? Math.round(rawSal / 1e5) / 10 : (rawSal || 10)
+        const salMillions = actor.role==='admin' ? normalizeSalary(rawSal) : 0
         return {
           id: `NS-I${revision}-${index}`, name: row.name.trim(), role: row.role?.trim() || 'Hành chính', branch,
           phone: row.phone.trim(), contract: row.contract?.trim() || 'Toàn thời gian', joined: new Date().toLocaleDateString('vi-VN'),
-          status: 'Đang làm việc', checkIn: '—', sessions: 0, kpi: 0, salary: salMillions, payroll: 'Chờ duyệt',
+          status: 'Đang làm việc', checkIn: '—', sessions: 0, kpi: 0, salary: salMillions, payroll: salMillions ? 'Chờ duyệt' : 'Chưa thiết lập',
         }
       })],
     }, `Nhập ${valid.length} nhân sự từ CSV`))
@@ -989,7 +1021,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       ...current,
       transactions: current.transactions.map(item => {
         if (item.id !== id) return item
-        const at = date ? new Date(`${date}T09:00:00`).getTime() || item.at : item.at
+        const at = date ? new Date(`${date}T09:00:00+07:00`).getTime() || item.at : item.at
         return {
           ...item,
           category,
@@ -1014,6 +1046,21 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
   const toggleAutomation = id => allowed('support.write') && update(current => withAudit({
     ...current, automations: current.automations.map(item => item.id === id ? { ...item, enabled: !item.enabled } : item),
   }, `Bật/tắt kịch bản ${id}`))
+  function scheduleRenewal(studentId, endDate) {
+    if (!allowed('support.write')) return false
+    const student = state.students.find(s => s.id === studentId)
+    const klass = state.classes.find(k => k.id === student?.classId)
+    if (!klass || student.status !== 'Đang học' || !owns(student.branch)) return false
+    const id = 'GH-' + student.id + '-' + klass.id
+    const existing = state.renewals.find(r=>r.id===id)
+    const entry = {
+      id, studentId, classId:klass.id, student:student.name, parent:student.parentName, phone:student.phone,
+      classLabel:klass.name, branch:student.branch, endDate,
+      endsInDays:remainingDays(endDate), status:existing?.endDate===endDate ? existing.status : RENEWAL_STATUSES[0],
+    }
+    return update(current => withAudit({...current,renewals:[entry,...current.renewals.filter(r=>r.id!==id)]},
+      'Hẹn gia hạn ' + student.id + ' đến ' + endDate))
+  }
   const setRenewal = (id, status) => allowed('support.write') && update(current => ({
     ...current, renewals: current.renewals.map(item => item.id === id ? { ...item, status } : item),
   }))
@@ -1090,6 +1137,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     updateTransaction,
     restoreTransaction,
     toggleAutomation,
+    scheduleRenewal,
     setRenewal
   }
 }

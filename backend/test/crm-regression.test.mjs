@@ -74,3 +74,53 @@ test('BC-01: Vietnam month boundary, historical branch and scoped attendance',as
   assert.deepEqual(view.history[5].branches,[{branch,students:1,income:350000,expense:0}])
   assert.equal(view.quality.attendance,75)
 })
+test('Imported staff are unique within each file and branch',async()=>{
+  const staff={name:'Lan',phone:'0901234567'}
+  let d=run(await fixture(),admin,1,'importStaff',[[staff,staff,{...staff,phone:'090 123 4567'}],branch])
+  d=run(d,admin,2,'importStaff',[[staff],branch])
+  assert.equal(d.staff.length,1)
+  assert.throws(()=>run(d,{...admin,role:'manager',branch},3,'importStaff',[[staff],other]))
+})
+test('Renewal dates are validated and history survives a study pause',async()=>{
+  let d=run(await fixture(),admin,1,'addStudent',[student])
+  const child=d.students[0].id
+  assert.throws(()=>run(d,admin,2,'scheduleRenewal',[child,'2027-02-29']))
+  d=run(d,admin,2,'scheduleRenewal',[child,'2027-02-28'])
+  d=run(d,admin,3,'setRenewal',[d.renewals[0].id,'Đã liên hệ'])
+  d=run(d,admin,4,'setStudentStatus',[child,'Bảo lưu'])
+  assert.equal(scope(d,admin).renewals.length,0)
+  d=run(d,admin,5,'setStudentStatus',[child,'Đang học'])
+  assert.equal(scope(d,admin).renewals[0].status,'Đã liên hệ')
+})
+test('Undo restores only the original unposted record, once, for the same account',async()=>{
+  const d=await fixture()
+  const row={id:'PC-1',branch,amount:110000,type:'expense'}
+  d.transactions=[row]
+  const deleted=run(d,admin,1,'removeTransaction',[row.id])
+  assert.equal(scope(deleted,admin).removedReceipts,undefined)
+  assert.throws(()=>run(deleted,{...admin,username:'another'},2,'restoreTransaction',[row]),conflict)
+  const restored=run(deleted,admin,2,'restoreTransaction',[{...row,amount:22}])
+  assert.equal(restored.transactions[0].amount,110000)
+  assert.throws(()=>run(restored,admin,3,'restoreTransaction',[row]),conflict)
+})
+test('Unsupported bank settings cannot reach a payment screen',async()=>{
+  const d=await fixture()
+  const bank={bankId:'unknown',accountNo:'0000000000',accountName:'QA TEST'}
+  assert.throws(()=>run(d,admin,1,'saveSettings',['bank',bank]),e=>e.statusCode===400)
+  assert.equal(run(d,admin,1,'saveSettings',['bank',{...bank,bankId:'BIDV'}]).settings.bank.bankId,'BIDV')
+})
+test('Managers can maintain staff without seeing or overriding approved salaries',async()=>{
+  const manager={role:'manager',branch,username:'manager',name:'Manager'}
+  let d=run(await fixture(),manager,1,'addStaff',[{branch,name:'An',salary:12}])
+  const id=d.staff[0].id
+  assert.equal(d.staff[0].salary,0)
+  assert.throws(()=>run(d,admin,2,'approvePayroll',[[id]]),conflict)
+  d=run(d,admin,2,'updateStaff',[id,{salary:12000000}])
+  d=run(d,admin,3,'approvePayroll',[[id]])
+  d=run(d,manager,4,'updateStaff',[id,{name:'Bình',salary:1}])
+  assert.equal(d.staff[0].salary,12)
+  assert.equal(d.staff[0].payroll,'Đã duyệt')
+  assert.equal(scope(d,manager).staff[0].salary,undefined)
+  d=run(d,admin,5,'updateStaff',[id,{salary:14000000}])
+  assert.equal(d.staff[0].payroll,'Chờ duyệt')
+})

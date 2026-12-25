@@ -92,6 +92,7 @@ test('real MySQL: admin login, contract creation, and invoice payment', {
     const cleanupQueries = [
       contractId && ['DELETE FROM invoices WHERE contract_id = ?', [contractId]],
       contractId && ['DELETE FROM contracts WHERE id = ?', [contractId]],
+      classId && ['DELETE FROM enrollments WHERE class_id = ?', [classId]],
       classId && ['DELETE FROM classes WHERE id = ?', [classId]],
       courseId && ['DELETE FROM courses WHERE id = ?', [courseId]],
       studentId && ['DELETE FROM students WHERE id = ?', [studentId]],
@@ -136,8 +137,8 @@ test('real MySQL: admin login, contract creation, and invoice payment', {
   userId = userResult.insertId;
 
   const [accountantResult] = await pool.execute(
-    `INSERT INTO users (role, name, email, password_hash)
-     VALUES ('manager', ?, ?, ?)`,
+    `INSERT INTO users (role, name, email, password_hash, branch)
+     VALUES ('manager', ?, ?, ?, 'Nguyễn Chí Thanh')`,
     ['Integration Test Manager', accountantEmail, await bcrypt.hash(accountantPassword, 10)],
   );
   accountantId = accountantResult.insertId;
@@ -149,17 +150,18 @@ test('real MySQL: admin login, contract creation, and invoice payment', {
   courseId = courseResult.insertId;
 
   const [studentResult] = await pool.execute(
-    'INSERT INTO students (name, grade) VALUES (?, ?)',
+    "INSERT INTO students (name, grade, branch) VALUES (?, ?, 'Nguyễn Chí Thanh')",
     [`Integration student ${randomUUID()}`, 'Test'],
   );
   studentId = studentResult.insertId;
 
   const [classResult] = await pool.execute(
-    `INSERT INTO classes (course_id, teacher_id, name, status)
-     VALUES (?, ?, ?, 'active')`,
+    `INSERT INTO classes (course_id, teacher_id, name, status, branch)
+     VALUES (?, ?, ?, 'active', 'Nguyễn Chí Thanh')`,
     [courseId, userId, `Integration class ${randomUUID()}`],
   );
   classId = classResult.insertId;
+  await pool.execute("INSERT INTO enrollments(student_id,class_id,status) VALUES(?,?,'active')",[studentId,classId]);
 
   server = await new Promise((resolve, reject) => {
     const httpServer = app.listen(0, '127.0.0.1');

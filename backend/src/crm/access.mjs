@@ -1,4 +1,4 @@
-import { actions, createModel, BRANCHES, ROLE_LABELS, STAGES } from './domain.mjs';
+import { actions, createModel, BANKS, BRANCHES, ROLE_LABELS, STAGES } from './domain.mjs';
 import { ensure } from './errors.js';
 function actorFor(data, id) {
   const actor = data.accounts.find(a => a.dbId === id);
@@ -13,10 +13,17 @@ function scope(data, actor) {
   const teacher=['teacher','assistant'].includes(role), parent=role==='parent';
   const owns = row => admin || (branch && row.branch===branch);
   const view = {...data};
+  delete view.removedReceipts;
   for(const key of ['leads','activities','targets','tickets','renewals','org','classes','students','sessions','invoices','transactions','staff','shifts','proposals','classProposals']) {
     view[key]=data[key].filter(owns);
   }
-  if(!admin) {view.auditLog=[];delete view.goals;}
+  view.renewals=view.renewals.filter(row=>!row.studentId || view.students.some(s=>
+    s.id===row.studentId && s.classId===row.classId && s.status==='Đang học'));
+  if(!admin) {
+    view.auditLog=[];
+    delete view.goals;
+    view.staff=view.staff.map(({salary,payroll,...member})=>member);
+  }
   view.history=operations?data.history.map(month=>({...month,branches:month.branches.filter(owns)})):[];
   if(operations) {
     const rows=view.org;
@@ -95,11 +102,21 @@ function run(data,actor,revision,action,args) {
   if(action==='assignStudentClass'&&b)ensure(visible('classes',b));
   
   if(action==='setTarget')ensure(actor.role==='admin' && BRANCHES.includes(a) && [b,c].every(n=>Number.isSafeInteger(n)&&n>=0),400);
+  if(action==='scheduleRenewal'){
+    ensure(visible('students',a) && typeof b==='string' && /^\d{4}-\d{2}-\d{2}$/.test(b) &&
+      Number.isFinite(Date.parse(b)) && new Date(b).toISOString().slice(0,10)===b,400,'Ngày hết hạn không hợp lệ.');
+  }
+  if(action==='setRenewal')ensure(createModel(data,actor,revision).RENEWAL_STATUSES.includes(b),400);
   if(action==='startLesson')ensure(visible('classes',a));
   if(['removeTransaction','updateTransaction'].includes(action)){
     ensure(!view.transactions.find(t=>t.id===a).invoiceId && !b?.invoiceId,409,'Phiếu gắn với hóa đơn đã chốt. Không thể sửa hoặc xóa.');
   }
-  if(action==='restoreTransaction')ensure(!a.invoiceId,409);
+  if(action==='restoreTransaction'){
+    const saved=data.removedReceipts?.find(x=>x.by===actor.username && x.row.id===a.id && x.until>Date.now());
+    ensure(saved && !saved.row.invoiceId && (actor.role==='admin'||saved.row.branch===actor.branch)
+      && !data.transactions.some(t=>t.id===a.id),409,'Không còn phiếu để hoàn tác.');
+    args[0]=saved.row;
+  }
   if(action==='addTransaction'){
     ensure(['income','expense'].includes(a.type) && BRANCHES.includes(a.branch),400);
     if(a.invoiceId){
@@ -119,11 +136,15 @@ function run(data,actor,revision,action,args) {
     args[0]={id:a.id,classId:klass.id,branch:klass.branch,day:a.day,start:a.start,end:a.end,room:a.room,teacher:klass.teacher};
   }
   if(action==='saveSession' && a.id)ensure(visible('sessions',a.id));
-  if(action==='assignShift')ensure(visible('staff',args[3]));
+  if(action==='assignShift')ensure(view.staff.some(s=>s.id===args[3]&&s.branch===a) &&
+    Number.isInteger(b)&&b>=0&&b<=6 && Number.isInteger(c)&&c>=0&&c<=2,400);
+  if(action==='importStaff')ensure(Array.isArray(a) && BRANCHES.includes(b) && (actor.role==='admin'||actor.branch===b));
+  if(action==='addProposal')ensure(view.classes.some(k=>k.id===a.classId) && typeof a.type==='string' && typeof a.room==='string' &&
+    Number.isInteger(a.day) && a.day>=0 && a.day<=6 && [a.start,a.end].every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) && a.start<a.end,400);
   if(action==='saveSettings'){
     ensure(['center','bank','toggles'].includes(a) && (actor.role==='admin'||(actor.role==='manager'&&a==='toggles')));
     ensure(b && typeof b==='object'&&!Array.isArray(b) && Object.keys(data.settings[a]).every(k=>typeof b[k]===typeof data.settings[a][k]),400);
-    if(a==='bank')ensure(/^\d{6,19}$/.test(b.accountNo) && b.accountName.trim().length>=3,400);
+    if(a==='bank')ensure(Object.hasOwn(BANKS,b.bankId) && /^\d{6,19}$/.test(b.accountNo) && b.accountName.trim().length>=3,400);
   }
   if(action==='saveLesson'){
     const lesson=view.lessons.find(l=>l.id===a);
@@ -145,16 +166,22 @@ function run(data,actor,revision,action,args) {
   if(action==='setTicket')ensure(Object.keys(b).every(k=>['status','owner','reply'].includes(k))&&['new','processing','done'].includes(b.status));
   if(action==='patchTask')ensure(Object.keys(b).every(k=>k==='status')&&(!b.status||['new','doing','done'].includes(b.status)));
   if(action==='openThread')ensure(view.accounts.some(x=>x.username===a));
-  if(action==='restoreTransaction')ensure(!data.transactions.some(t=>t.id===a.id) && (actor.role==='admin'||a.branch===actor.branch));
   if(action==='payInvoice'){
     const invoice=data.invoices.find(i=>i.id===a);
     ensure(actor.role==='parent' && view.invoices.some(i=>i.id===a));
     if(invoice.parentUser!==actor.username)invoice.parentUser=actor.username;
   }
-  const model=createModel(data,actor,revision,message=>ensure(false,403,message));
+  const model=createModel(data,actor,revision,(message,status=403)=>ensure(false,status,message));
   model[action](...args);
   const next=model.snapshot();
   ensure(next!==data,409,'Thao tác không còn hợp lệ. Hãy tải lại dữ liệu.');
+  if(data.removedReceipts || action==='removeTransaction'){
+    next.removedReceipts=(data.removedReceipts||[]).filter(x=>x.until>Date.now() &&
+      !(x.by===actor.username && (action==='removeTransaction'||action==='restoreTransaction')));
+    if(action==='removeTransaction')next.removedReceipts.push({
+      by:actor.username,until:Date.now()+300000,row:view.transactions.find(t=>t.id===a)
+    });
+  }
   // The caller locks the workspace revision until commit, including all enrollment paths.
   for(const k of next.classes.filter(k=>!data.classes.includes(k))){
     const previous=data.classes.find(p=>p.id===k.id);

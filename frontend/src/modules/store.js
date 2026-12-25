@@ -118,7 +118,8 @@ function dispatch(action,args) {
   queue = queue.then(async () => {
     if (generation !== stamp) return
     try {
-      const data = await api('/crm/actions', { action, args, revision:expected })
+      const data = await api('/crm/actions', { action, args, revision:expected,
+        seenThrough:action==='markThreadSeen' ? previous.threads.find(t=>t.id===args[0])?.lastAt : undefined })
       if (generation === stamp && revision === expected+1) apply(data)
     } catch (error) {
       if (generation !== stamp) return
@@ -198,4 +199,5 @@ export const importStaff = (...args) => dispatch('importStaff', args)
 export const updateTransaction = (...args) => dispatch('updateTransaction', args)
 export const restoreTransaction = (...args) => dispatch('restoreTransaction', args)
 export const toggleAutomation = (...args) => dispatch('toggleAutomation', args)
+export const scheduleRenewal = (...args) => dispatch('scheduleRenewal', args)
 export const setRenewal = (...args) => dispatch('setRenewal', args)

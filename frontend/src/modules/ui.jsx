@@ -2,23 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { BRANCHES, myBranch } from './store'
 import { initials } from './format'
 
-export { money, percent, initials } from './format'
-
-// Ban giám đốc xem được cả 5 cơ sở; các vai trò còn lại chỉ thấy cơ sở gắn trên tài khoản.
-export const branchScope = role => (role === 'admin' ? 'all' : myBranch())
-export const inScope = (item, branch) => branch === 'all' || item.branch === branch
-
-// ---- Kênh phát toast và điều hướng dùng chung (không cần truyền prop qua nhiều tầng) ----
-const toastListeners = new Set()
-export const toast = (message, action) => toastListeners.forEach(listener => listener({ id: Math.random(), message, action }))
-const navListeners = new Set()
-export const navigate = tab => navListeners.forEach(listener => listener(tab))
-export function useNavigation(handler) {
-  useEffect(() => {
-    navListeners.add(handler)
-    return () => navListeners.delete(handler)
-  }, [handler])
-}
+import { toastListeners } from './controls'
 
 export function Toasts() {
   const [items, setItems] = useState([])
@@ -212,10 +196,9 @@ const DONUT_COLORS = ['#ee6a25', '#3b82f6', '#22c55e', '#8b5cf6', '#f59e0b']
 // Biểu đồ tròn có tổng ở tâm, vẽ bằng conic-gradient (không cần thư viện, chạy được khi mất mạng).
 export function Donut({ data, unit, centerLabel }) {
   const total = data.reduce((sum, item) => sum + item.value, 0)
-  let angle = 0
   const stops = data.map((item, index) => {
-    const start = angle
-    angle += total ? (item.value / total) * 360 : 0
+    const start = total ? data.slice(0,index).reduce((sum,row)=>sum+row.value,0)*360/total : 0
+    const angle = start + (total ? item.value*360/total : 0)
     return `${DONUT_COLORS[index % DONUT_COLORS.length]} ${start}deg ${angle}deg`
   })
   return (
@@ -283,13 +266,6 @@ export function LineChart({ data, pick, color = '#ee6a25', label }) {
       ))}
     </svg>
   )
-}
-
-export function usePager(rows, size = 6) {
-  const [page, setPage] = useState(1)
-  const pages = Math.max(1, Math.ceil(rows.length / size))
-  const current = Math.min(page, pages)
-  return { rows: rows.slice((current - 1) * size, current * size), page: current, pages, setPage, total: rows.length, size }
 }
 
 export function Pager({ pager }) {

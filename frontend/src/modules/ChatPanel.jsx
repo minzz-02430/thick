@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ROLE_LABELS, answerChat } from './store'
-import { toast } from './ui'
+import { toast } from './controls'
 
 const GREETING = { sender: 'assistant', text: 'Xin chào! Mình là trợ lý Hòa Ma, trực 24/7. Bạn có thể xin nghỉ, đổi lớp, hỏi học phí hoặc gửi phản ánh; mình sẽ trả lời và tạo yêu cầu cho cơ sở.' }
 const SUGGESTIONS = ['Con tôi ốm, xin nghỉ học', 'Học phí được tính thế nào?', 'Tôi muốn đổi ca học']

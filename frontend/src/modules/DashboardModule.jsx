@@ -1,9 +1,11 @@
+import { useNow } from './controls'
 import { useState } from 'react'
 import { DAYS, invoiceTotal, monthKey, remindInvoices, useStore } from './store'
 import { debtTotal, groupBreakdown, inBranch, monthTotal, monthlyHistory, overdueInvoices, payrollPending, payrollTotal, studentCount, classCount } from './selectors'
 import { exportCsv, formatMoney, formatTime, percent } from './format'
 import { StudentForm } from './forms'
-import { Badge, BarChart, BranchFilter, Donut, Empty, Kpi, PageHead, Progress, Select, branchScope, navigate, toast } from './ui'
+import { Badge, BarChart, BranchFilter, Donut, Empty, Kpi, PageHead, Progress, Select } from './ui'
+import { branchScope, navigate, toast } from './controls'
 
 const compact = value => formatMoney(value, { compact: true })
 const millions = value => +(value / 1e6).toFixed(3)
@@ -14,7 +16,7 @@ export default function DashboardModule({ role }) {
   const [adding, setAdding] = useState(false)
   const [month, setMonth] = useState(monthKey())
   const scope = role === 'admin' ? branch : branchScope(role)
-  const now = Date.now()
+  const now = useNow()
 
   const students = studentCount(store, scope)
   const income = monthTotal(store, scope, 'income', month)
@@ -25,7 +27,7 @@ export default function DashboardModule({ role }) {
   const previous = history.at(-2) || {income:0,students:0}
   const growth = previous.students ? ((students - previous.students) / previous.students) * 100 : 0
   const target = store.targets.filter(t=>inBranch(t,scope)).reduce((sum,t)=>sum+(t.revenue||0),0)
-  const today = (new Date().getDay() + 6) % 7
+  const today = (new Date(now + 7*3600000).getUTCDay() + 6) % 7
   const upcoming = store.sessions.filter(item => inBranch(item, scope) && item.day === today).sort((a, b) => a.start.localeCompare(b.start))
   const className = id => store.classes.find(item => item.id === id)?.name || id
 

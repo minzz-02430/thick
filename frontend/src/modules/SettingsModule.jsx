@@ -4,7 +4,8 @@ import {
   createAccount, patchAccountByAdmin, resetAccountPassword, resetStore, saveSettings, useStore,
 } from './store'
 import { formatDate, formatTime } from './format'
-import { Avatar, Badge, Empty, Field, Modal, PageHead, Pager, Select, Switch, Tabs, toast, usePager } from './ui'
+import { Avatar, Badge, Empty, Field, Modal, PageHead, Pager, Select, Switch, Tabs } from './ui'
+import { toast, usePager } from './controls'
 
 const TOGGLES = [
   ['feeReminder', 'Tự động nhắc học phí', 'Gửi thông báo cho phụ huynh trước hạn 3 ngày.'],

@@ -1,7 +1,10 @@
+import { formatDate } from './format'
+import { useNow } from './controls'
 import { useEffect, useRef, useState } from 'react'
 import { DEMO_MODE, ROLE_LABELS, changePassword, logout, markAllRead, markRead, notesFor, setViewAs, useStore } from './store'
 import { timeAgo } from './format'
-import { Avatar, Empty, Field, Modal, Tabs, navigate, toast } from './ui'
+import { Avatar, Empty, Field, Modal, Tabs } from './ui'
+import { navigate, toast } from './controls'
 
 const NOTE_ICONS = {
   ticket: 'fa-headset', payroll: 'fa-money-check-dollar', invoice: 'fa-receipt', payment: 'fa-circle-check', lesson: 'fa-comment-dots',
@@ -82,8 +85,8 @@ function NotificationCenter({ actor }) {
   const notes = notesFor(actor, store)
   const unread = notes.filter(note => !note.read)
   const shown = filter === 'unread' ? unread : notes
-  const today = new Date().toDateString()
-  const groups = [['Hôm nay', shown.filter(note => new Date(note.at).toDateString() === today)], ['Trước đó', shown.filter(note => new Date(note.at).toDateString() !== today)]]
+  const today = formatDate(useNow())
+  const groups = [['Hôm nay', shown.filter(note => formatDate(note.at) === today)], ['Trước đó', shown.filter(note => formatDate(note.at) !== today)]]
   return (
     <div className="hm-bell" ref={ref}>
       {/* key theo số chưa đọc để chuông rung lại mỗi khi có thông báo mới */}

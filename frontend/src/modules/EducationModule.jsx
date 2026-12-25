@@ -5,7 +5,8 @@ import {
 } from './store'
 import { exportCsv, formatDate, formatMoney } from './format'
 import { ClassForm, StudentForm } from './forms'
-import { Avatar, Badge, BranchFilter, Empty, Field, Kpi, Modal, PageHead, Pager, Progress, Select, Tabs, percent, toast, usePager } from './ui'
+import { Avatar, Badge, BranchFilter, Empty, Field, Kpi, Modal, PageHead, Pager, Progress, Select, Tabs } from './ui'
+import { percent, toast, usePager } from './controls'
 
 const slaTone = { done: 'green', ok: 'blue', risk: 'amber', late: 'red' }
 const STUDENT_STATUS_TONE = { 'Đang học': 'green', 'Bảo lưu': 'amber', 'Dừng học': 'red' }

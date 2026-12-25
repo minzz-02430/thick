@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { BRANCHES, myBranch, addTicket, setTicket, ticketSla, useStore } from './store'
 import { Automations, Renewals } from './Extras'
-import { Badge, BranchFilter, Empty, Field, Kpi, Modal, PageHead, Tabs, branchScope, inScope, percent } from './ui'
+import { Badge, BranchFilter, Empty, Field, Kpi, Modal, PageHead, Tabs } from './ui'
+import { branchScope, inScope, percent } from './controls'
 
 const TYPES = ['Xin nghỉ', 'Đổi lớp', 'Học phí', 'Khiếu nại', 'Phản hồi']
 const typeTone = { 'Xin nghỉ': 'blue', 'Đổi lớp': 'purple', 'Học phí': 'amber', 'Khiếu nại': 'red', 'Phản hồi': 'green' }
@@ -154,7 +155,7 @@ export default function SupportModule({ role, notify, me }) {
         </div>
         {tab === 'tickets' && <Tickets tickets={tickets} me={me} notify={notify} />}
         {tab === 'automation' && <Automations items={store.automations} />}
-        {tab === 'renewal' && <Renewals items={store.renewals.filter(item => inScope(item, scope))} />}
+        {tab === 'renewal' && <Renewals classes={store.classes} students={store.students.filter(s=>inScope(s,scope))} items={store.renewals.filter(item => inScope(item, scope))} />}
         {tab === 'faq' && <Knowledge faqs={store.faqs} />}
         {tab === 'channels' && (
           <div className="grid-3 hm-flush">

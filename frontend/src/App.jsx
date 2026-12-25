@@ -8,7 +8,8 @@ import './modules/shell.css'
 import './modules/extras.css'
 import logo from './assets/logo.png'
 import { ROLE_LABELS, isUnread, setDenyHandler, setViewAs, threadsFor, useActor, useStore, useSaving } from './modules/store'
-import { Toasts, navigate, toast, useNavigation } from './modules/ui'
+import { Toasts } from './modules/ui'
+import { navigate, toast, useNavigation } from './modules/controls'
 import Auth from './modules/Auth'
 import Topbar from './modules/Topbar'
 import ChatPanel from './modules/ChatPanel'
@@ -66,13 +67,6 @@ function Shell({ actor }) {
   const [tab, setTab] = useState(tabs[0])
   const active = tabs.includes(tab) ? tab : tabs[0]
   useNavigation(useCallback(next => { if (tabs.includes(next)) setTab(next) }, [tabs]))
-  // Khung xương hiện rất ngắn khi đổi trang để chuyển cảnh không bị giật.
-  const [loading, setLoading] = useState(true)
-  useEffect(() => {
-    setLoading(true)
-    const timer = window.setTimeout(() => setLoading(false), 180)
-    return () => window.clearTimeout(timer)
-  }, [active])
   // Pill trắng trượt tới mục đang chọn trên thanh bên.
   const navRef = useRef(null)
   const [pill, setPill] = useState(null)
@@ -91,6 +85,9 @@ function Shell({ actor }) {
           <a className="hm-side-logo" href="#" onClick={event => { event.preventDefault(); navigate(tabs[0]) }} aria-label="Hòa Ma Toán, về trang đầu">
             <img src={logo} width="360" height="117" alt="" />
           </a>
+          <select aria-label="Chuyển mục" className="hm-mobile-nav" value={active} onChange={e=>setTab(e.target.value)}>
+            {tabs.map(key=><option key={key} value={key}>{NAV[key][0]}{badges[key] ? ' ('+badges[key]+')':''}</option>)}
+          </select>
           <nav className="nav-list" aria-label="Điều hướng chính" ref={navRef}>
             {pill && <span className="hm-nav-pill" style={{ transform: `translateY(${pill.top}px)`, height: pill.height }} aria-hidden="true"></span>}
             {tabs.map(key => (
@@ -117,9 +114,7 @@ function Shell({ actor }) {
           )}
           {/* key theo tab để mỗi lần chuyển trang có hiệu ứng mờ dần + trượt nhẹ */}
           <main className="main hm-page" key={active}>
-            {loading
-              ? <div className="hm-skeleton" aria-hidden="true"><i></i><div><i></i><i></i><i></i><i></i></div><i></i></div>
-              : <Page tab={active} actor={actor} />}
+            <Page tab={active} actor={actor} />
           </main>
         </div>
       </div>

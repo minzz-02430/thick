@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
 import {
   BRANCHES, DAYS, RENEWAL_STATUSES, SHIFTS,
-  assignShift, importStaff, removeShift, setRenewal, shiftClashes, toggleAutomation,
+  assignShift, importStaff, removeShift, scheduleRenewal, setRenewal, shiftClashes, toggleAutomation,
 } from './store'
 import { parseCsv } from './format'
-import { Badge, Empty, Modal, Switch, toast } from './ui'
+import { Badge, Empty, Modal, Switch } from './ui'
+import { toast } from './controls'
 
 // ---- Nhân sự: lịch trực tuần × ca ----
 export function ShiftBoard({ staff, shifts, scope }) {
@@ -72,20 +73,24 @@ export function StaffImport({ branch }) {
     const file = event.target.files[0]
     event.target.value = ''
     if (!file) return
-    const [head, ...rows] = parseCsv(await file.text())
+    const [head=[], ...rows] = parseCsv(await file.text())
+    if (!rows.length) return toast('Tệp CSV chưa có dòng nhân sự.')
     const column = name => head.findIndex(title => title.trim().toLowerCase().includes(name))
     const at = { name: column('họ tên'), role: column('vị trí'), phone: column('sđt'), contract: column('hợp đồng'), salary: column('lương') }
     if (at.name < 0 || at.phone < 0) {
       toast('File cần có ít nhất hai cột “Họ tên” và “SĐT”. Hãy dùng file xuất từ nút “Xuất danh sách” làm mẫu.')
       return
     }
+    const branchColumn=column('cơ sở')
+    if (branchColumn>=0 && rows.some(row=>row[branchColumn]?.trim() && row[branchColumn].trim()!==branch))
+      return toast('Tệp có nhân sự khác cơ sở. Hãy tách tệp theo từng cơ sở trước khi nhập.')
     const result = importStaff(rows.map(row => Object.fromEntries(Object.entries(at).map(([key, index]) => [key, row[index] || '']))), branch)
     toast(`Đã nhập ${result.added} nhân sự vào cơ sở ${branch}${result.skipped ? `, bỏ qua ${result.skipped} dòng thiếu tên, sai hoặc trùng SĐT` : ''}.`)
   }
   return (
     <>
       <input ref={input} type="file" accept=".csv,text/csv" hidden onChange={read} />
-      <button type="button" className="button" onClick={() => input.current.click()}><i className="fa-solid fa-file-import" aria-hidden="true"></i>Nhập danh sách</button>
+      <button type="button" className="button" onClick={() => branch==='all' ? toast('Hãy chọn một cơ sở ở bộ lọc nhân sự trước khi nhập CSV.') : input.current.click()}><i className="fa-solid fa-file-import" aria-hidden="true"></i>Nhập danh sách</button>
     </>
   )
 }
@@ -129,11 +134,31 @@ export function Automations({ items }) {
 // ---- CSKH: gia hạn khóa học ----
 const RENEWAL_TONE = { 'Chưa liên hệ': 'amber', 'Đã liên hệ': 'blue', 'Đã tái đăng ký': 'green', 'Không tiếp tục': 'red' }
 
-export function Renewals({ items }) {
+export function Renewals({ items, students, classes }) {
+  const eligible=students.filter(s=>s.classId && s.status==='Đang học')
+  const [picked,choose]=useState('')
+  const current=items.find(r=>r.studentId===picked)
+  const submit=event=>{
+    event.preventDefault()
+    const date=new FormData(event.currentTarget).get('endDate')
+    if(scheduleRenewal(picked,date))toast('Đã lập lịch theo dõi gia hạn.')
+  }
   const rows = [...items].sort((a, b) => a.endsInDays - b.endsInDays)
   return (
     <>
-      {!rows.length && <Empty icon="fa-rotate">Chưa có học viên nào sắp hết hạn.</Empty>}
+      <form className="hm-renewal-form" onSubmit={submit}>
+        <label>Học viên đang học
+          <select required value={picked} onChange={e=>choose(e.target.value)}>
+            <option value="">Chọn học viên và lớp</option>
+            {eligible.map(s=><option key={s.id} value={s.id}>{s.name} · {s.id} · {classes.find(c=>c.id===s.classId)?.name}</option>)}
+          </select>
+        </label>
+        <label>Ngày hết hạn
+          <input key={picked} type="date" name="endDate" defaultValue={current?.endDate||''} required/>
+        </label>
+        <button className="button primary" disabled={!eligible.some(s=>s.id===picked)}>{current?'Cập nhật ngày':'Theo dõi gia hạn'}</button>
+      </form>
+      {!rows.length && <Empty icon="fa-rotate">Chưa có lịch gia hạn. Chọn học viên và ngày hết hạn để theo dõi.</Empty>}
       <div className="table-wrap">
         <table>
           <thead><tr><th>HỌC VIÊN</th><th>KHÓA HỌC</th><th>PHỤ HUYNH</th><th>SĐT</th><th>CƠ SỞ</th><th>CÒN LẠI</th><th>TRẠNG THÁI LIÊN HỆ</th></tr></thead>
@@ -141,7 +166,7 @@ export function Renewals({ items }) {
             {rows.map(item => (
               <tr key={item.id}>
                 <td><strong>{item.student}</strong></td><td>{item.classLabel}</td><td>{item.parent}</td><td>{item.phone}</td><td>{item.branch}</td>
-                <td><Badge tone={item.endsInDays <= 7 ? 'red' : 'slate'} icon="fa-clock">{item.endsInDays} ngày</Badge></td>
+                <td><Badge tone={item.endsInDays <= 7 ? 'red' : 'slate'} icon="fa-clock">{item.endsInDays<0?'Quá hạn '+(-item.endsInDays)+' ngày':item.endsInDays===0?'Hôm nay':item.endsInDays+' ngày'}</Badge><br/><small>{item.endDate?.split('-').reverse().join('/')}</small></td>
                 <td>
                   <label className={`hm-inline-select hm-${RENEWAL_TONE[item.status]}`}>
                     <span className="hm-sr">Trạng thái liên hệ của {item.student}</span>

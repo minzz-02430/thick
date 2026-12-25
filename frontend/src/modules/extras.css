@@ -83,3 +83,29 @@
 .legacy-dashboard .auth-show-password { min-width: 44px; min-height: 28px; }
 .legacy-dashboard .auth-logo { width: auto; }
 .legacy-dashboard .hm-icon-btn, .legacy-dashboard .hm-chip button { min-width: 24px; min-height: 24px; }
+
+.legacy-dashboard .hm-mobile-nav { display:none }
+.legacy-dashboard .hm-renewal-form { display:flex; flex-wrap:wrap; gap:12px; align-items:end }
+.legacy-dashboard .hm-renewal-form label { display:grid; gap:6px; font-weight:600; min-width:0; max-width:100% }
+.legacy-dashboard .hm-renewal-form :is(input,select) { background:white; border:1px solid var(--border); border-radius:9px; padding:9px; min-width:0; max-width:100%; font-size:13px }
+.legacy-dashboard .hm-renewal-form label:first-child { flex:1 1 240px }
+@media (max-width:760px) {
+  .legacy-dashboard .sidebar .nav-list { display:none }
+  .legacy-dashboard .hm-mobile-nav { display:block; min-width:0; flex:1; background:white; border:0; padding:10px; color:#933813; font-weight:700; border-radius:10px; font-size:14px }
+  .legacy-dashboard .hm-panel > .hm-toolbar ~ .hm-toolbar { padding:0 12px; margin-top:12px }
+  .legacy-dashboard :is(.hm-filters,.hm-search,.hm-select,.hm-inline-select,.hm-pager,.hm-toolbar select) { min-width:0; max-width:100% }
+  .legacy-dashboard .hm-pager { flex-wrap:wrap; padding:10px }
+  .legacy-dashboard .table-wrap { overscroll-behavior-inline:contain }
+  .legacy-dashboard .hm-renewal-form label, .legacy-dashboard .hm-renewal-form button { width:100% }
+  .legacy-dashboard :is(.hm-tabs button,.button,.hm-mobile-nav) { min-height:40px }
+  .legacy-dashboard .kpi-note { font-size:11px; line-height:1.45 }
+  .legacy-dashboard .hm-kpi .kpi-label { font-size:12px }
+  .legacy-dashboard .main { padding-bottom:90px }
+}
+/* Giữ nhãn hỗ trợ trong vùng cuộn của bảng, kể cả cột ngoài màn hình. */
+.legacy-dashboard .table-wrap { position:relative }
+.legacy-dashboard .table-wrap .hm-sr { top:0; left:0 }
+.hm-sync { left:16px; right:auto; pointer-events:none }
+@media (max-width:760px) {
+  .legacy-dashboard .ai-launcher-label { display:none }
+}

@@ -36,11 +36,11 @@ pool.execute = async (sql, params) => {
     const user = registeredUser?.id === Number(params[0])
       ? registeredUser
       : testUsers[params[0]];
-    return [[user ? { id: user.id, email: user.email, role: user.role, branch:user.role==="manager"?"A":null } : undefined]
+    return [[user ? { id: user.id, email: user.email, role: user.role, branch:["manager","sales"].includes(user.role)?"A":null } : undefined]
       .filter(Boolean)];
   }
 
-  if (sql.includes('SELECT id FROM users WHERE id = ? AND role')) {
+  if (sql.includes('SELECT id,branch FROM users WHERE id = ? AND role')) {
     return [[{ id: params[0] }]];
   }
 
@@ -482,6 +482,7 @@ test('backend health, authentication, and report APIs', async (t) => {
     'lead@example.com',
     'new',
     6,
+    'A',
   ]);
   assert.equal((await request('POST', '/api/v1/sales/leads', {
     fullname: '',

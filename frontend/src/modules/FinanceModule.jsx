@@ -1,9 +1,11 @@
+import { useNow } from './controls'
 import { useState } from 'react'
 import { confirmInvoice, invoiceState, invoiceTotal, monthKey, remindInvoices, removeTransaction, restoreTransaction, useStore } from './store'
 import { debtTotal, inBranch, monthTotal, monthlyHistory, unpaidInvoices } from './selectors'
 import { exportCsv, formatDate, formatMoney, formatTime } from './format'
 import { TransactionForm } from './forms'
-import { Badge, BarChart, BranchFilter, Empty, Kpi, PageHead, Pager, Select, Tabs, branchScope, toast, usePager } from './ui'
+import { Badge, BarChart, BranchFilter, Empty, Kpi, PageHead, Pager, Select, Tabs } from './ui'
+import { branchScope, toast, usePager } from './controls'
 
 const compactNumber = value => value.toLocaleString('vi-VN', { maximumFractionDigits: 1 })
 const STATE = { pending: ['Chờ thanh toán', 'slate'], overdue: ['Quá hạn', 'red'], awaiting: ['Chờ xác nhận', 'amber'], paid: ['Đã thanh toán', 'green'] }
@@ -136,7 +138,7 @@ export default function FinanceModule({ role }) {
   const [creating, setCreating] = useState('')
   const [editing, setEditing] = useState(null)
   const scope = role === 'admin' ? branch : branchScope(role)
-  const now = Date.now()
+  const now = useNow()
 
   const income = monthTotal(store, scope, 'income', month)
   const expense = monthTotal(store, scope, 'expense', month)

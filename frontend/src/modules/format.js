@@ -5,8 +5,8 @@ export const formatMoney = (value, { compact = false } = {}) => (compact
 export const money = millions => formatMoney(millions * 1e6, { compact: true })
 export const percent = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0)
 export const initials = name => name.split(' ').slice(-2).map(word => word[0]).join('').toUpperCase()
-export const formatDate = time => new Date(time).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
-export const formatTime = time => new Date(time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+export const formatDate = time => new Date(time).toLocaleDateString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' })
+export const formatTime = time => new Date(time).toLocaleTimeString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })
 
 // Định dạng số tiền có dấu chấm phân cách hàng nghìn ngay khi người dùng nhập (VD: "12000000" -> "12.000.000").
 export function formatMoneyInput(raw) {

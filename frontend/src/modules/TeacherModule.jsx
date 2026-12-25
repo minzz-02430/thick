@@ -1,14 +1,16 @@
+import { useNow } from './controls'
 import { useState } from 'react'
 import { DAYS, ROOMS, startLesson, addProposal, findConflicts, freeRooms, lessonSla, useStore } from './store'
 import { formatDate, percent } from './format'
 import { LessonForm, SlaBoard } from './EducationModule'
-import { Badge, Empty, Field, Kpi, Modal, PageHead, Progress, navigate, toast } from './ui'
+import { Badge, Empty, Field, Kpi, Modal, PageHead, Progress } from './ui'
+import { navigate, toast } from './controls'
 
 const STATUS = { pending: ['Chờ quản lý duyệt', 'amber'], approved: ['Đã duyệt', 'green'], rejected: ['Bị từ chối', 'red'] }
 const GROUP_TONE = { 'Khối 1–5': 'green', 'Khối 6–9': 'blue', 'Khối 10–12': 'purple' }
 
 function Home({ actor, classes, lessons, sessions, proposals, onOpen }) {
-  const today = (new Date().getDay() + 6) % 7
+  const today = (new Date(useNow() + 7*3600000).getUTCDay() + 6) % 7
   const todays = sessions.filter(item => item.day === today).sort((a, b) => a.start.localeCompare(b.start))
   const pending = lessons.filter(item => !item.done)
   const late = pending.filter(item => lessonSla(item).state === 'late').length
@@ -148,9 +150,9 @@ const HEADS = {
 export default function TeacherModule({ actor, tab }) {
   const store = useStore()
   const [lesson, setLesson] = useState(null)
-  const classes = store.classes.filter(item => item.teacher === actor.name)
+  const classes = store.classes.filter(item => item.teacherUser === actor.username)
   const ids = classes.map(item => item.id)
-  const sessions = store.sessions.filter(item => item.teacher === actor.name)
+  const sessions = store.sessions.filter(item => ids.includes(item.classId))
   const lessons = store.lessons.filter(item => ids.includes(item.classId))
   const proposals = store.proposals.filter(item => item.teacherUser === actor.username)
   const className = id => store.classes.find(item => item.id === id)?.name || id

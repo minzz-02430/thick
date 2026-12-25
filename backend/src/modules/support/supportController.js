@@ -45,7 +45,7 @@ async function createRequest(req, res, next) {
 
 async function getPendingRequests(req, res, next) {
   try {
-    const requests = await supportService.getPendingRequests();
+    const requests = await supportService.getPendingRequests(req.branchScope);
     return res.status(200).json({
       status: 'success',
       data: { requests },
@@ -74,7 +74,7 @@ async function updateRequestStatus(req, res, next) {
   }
 
   try {
-    const request = await supportService.updateRequestStatus(requestId, status);
+    const request = await supportService.updateRequestStatus(requestId, status, req.branchScope);
     return res.status(200).json({
       status: 'success',
       message: 'Đã cập nhật trạng thái yêu cầu',

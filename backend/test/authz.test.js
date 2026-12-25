@@ -73,7 +73,7 @@ pool.execute = async (sql, params = []) => {
     return [rows];
   }
   if (has("UPDATE invoices SET status = 'awaiting'")) { db.invoices.find((item) => item.id === params[0]).status = 'awaiting'; return [{ affectedRows: 1 }]; }
-  if (has('UPDATE contracts SET paid_amount = paid_amount + ?')) { db.contractPaid = (db.contractPaid ?? 0) + Number(params[0]); return [{ affectedRows: 1 }]; }
+  if (has('UPDATE contracts SET payment_status = IF(paid_amount + ?')) { db.contractPaid = (db.contractPaid ?? 0) + Number(params[0]); return [{ affectedRows: 1 }]; }
   if (has("SELECT id FROM users WHERE role = 'manager' AND branch = ?")) return [db.users.filter((item) => item.role === 'manager' && item.branch === params[0])];
   if (has("UPDATE invoices SET status = 'paid'")) { db.invoices.find((item) => item.id === params[1]).status = 'paid'; return [{ affectedRows: 1 }]; }
   if (has('SELECT parent_id FROM parent_student')) return [db.parentStudent.filter((item) => item.student_id === params[0])];

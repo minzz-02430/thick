@@ -4,7 +4,8 @@ import {
   addActivity, addLead, findClassForLead, findDuplicateLead, moveLead, toggleActivity, useStore,
 } from './store'
 import { exportCsv, formatMoneyInput, parseMoneyInput } from './format'
-import { Avatar, Badge, BranchFilter, Empty, Field, Kpi, Modal, PageHead, Pager, Progress, Select, Tabs, branchScope, inScope, money, navigate, percent, toast, usePager } from './ui'
+import { Avatar, Badge, BranchFilter, Empty, Field, Kpi, Modal, PageHead, Pager, Progress, Select, Tabs } from './ui'
+import { branchScope, inScope, money, navigate, percent, toast, usePager } from './controls'
 
 const channelTone = { Facebook: 'blue', Zalo: 'cyan', Website: 'purple', 'Giới thiệu': 'green', 'Sự kiện': 'amber' }
 const activityMeta = {

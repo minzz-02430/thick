@@ -50,7 +50,7 @@ async function createInvoice({ contractId, amountPaid, paymentMethod, cashierId,
     if (!contract) {
       throw createServiceError('Không tìm thấy hợp đồng', 404);
     }
-    if (user && user.role !== 'admin' && user.branch && contract.branch !== user.branch) {
+    if (user && user.role !== 'admin' && (!user.branch || contract.branch !== user.branch)) {
       throw createServiceError('Bạn không có quyền tạo phiếu thu cho cơ sở khác', 403);
     }
 

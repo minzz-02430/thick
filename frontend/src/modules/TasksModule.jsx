@@ -1,14 +1,17 @@
+import { useNow } from './controls'
 import { useState } from 'react'
 import { ROLE_LABELS, addTask, assigneesFor, patchTask, useStore } from './store'
 import { formatDate } from './format'
-import { Badge, Empty, Field, Modal, PageHead, Tabs, toast } from './ui'
+import { Badge, Empty, Field, Modal, PageHead, Tabs } from './ui'
+import { toast } from './controls'
 
 const COLUMNS = [['new', 'Mới', 'slate'], ['doing', 'Đang làm', 'blue'], ['done', 'Hoàn thành', 'green']]
 const PRIORITY = { high: ['Ưu tiên cao', 'red'], normal: ['Bình thường', 'slate'], low: ['Thấp', 'green'] }
 const NEXT = { new: ['doing', 'Bắt đầu làm'], doing: ['done', 'Hoàn thành'] }
 
 function TaskForm({ people, onClose }) {
-  const [form, setForm] = useState({ title: '', description: '', assignee: people[0].username, priority: 'normal', due: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10) })
+  const localNow = useNow()+7*3600000
+  const [form, setForm] = useState({ title: '', description: '', assignee: people[0].username, priority: 'normal', due: new Date(localNow + 3 * 86400000).toISOString().slice(0, 10) })
   const set = key => event => setForm(current => ({ ...current, [key]: event.target.value }))
   const submit = event => {
     event.preventDefault()
@@ -22,7 +25,7 @@ function TaskForm({ people, onClose }) {
         <div className="hm-span-2"><Field label="Tên công việc">{id => <input id={id} required value={form.title} onChange={set('title')} />}</Field></div>
         <Field label="Người nhận">{id => <select id={id} value={form.assignee} onChange={set('assignee')}>{people.map(item => <option key={item.username} value={item.username}>{item.name} · {ROLE_LABELS[item.role]}</option>)}</select>}</Field>
         <Field label="Mức ưu tiên">{id => <select id={id} value={form.priority} onChange={set('priority')}>{Object.entries(PRIORITY).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select>}</Field>
-        <Field label="Hạn hoàn thành">{id => <input id={id} type="date" required min={new Date().toISOString().slice(0, 10)} value={form.due} onChange={set('due')} />}</Field>
+        <Field label="Hạn hoàn thành">{id => <input id={id} type="date" required min={new Date(localNow).toISOString().slice(0, 10)} value={form.due} onChange={set('due')} />}</Field>
         <div className="hm-span-2"><Field label="Mô tả">{id => <textarea id={id} rows={3} value={form.description} onChange={set('description')} />}</Field></div>
         <div className="hm-form-actions">
           <button type="button" className="button" onClick={onClose}>Hủy</button>
@@ -36,7 +39,8 @@ function TaskForm({ people, onClose }) {
 function TaskCard({ task, actor, nameOf }) {
   const [comment, setComment] = useState('')
   const mine = task.assignee === actor.username
-  const late = task.status !== 'done' && task.due < Date.now()
+  const now = useNow()
+  const late = task.status !== 'done' && task.due < now
   const next = NEXT[task.status]
   return (
     <article className={`hm-task${late ? ' late' : ''}`}>

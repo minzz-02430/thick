@@ -17,9 +17,14 @@ async function dashboard(req,res) {
     await conn.beginTransaction();
     const [[workspace]]=await conn.query('SELECT revision,extra FROM crm_workspace WHERE id=1'+(command?' FOR UPDATE':''));
     const revision=Number(workspace.revision);
-    if(command)ensure(revision===req.body?.revision,409,'Dữ liệu đã thay đổi ở cửa sổ khác. Hãy thử lại.');
     const data=await readData(conn,typeof workspace.extra==='string'?JSON.parse(workspace.extra):workspace.extra);
     const actor=actorFor(data,req.user.id);
+    if(command && revision!==req.body?.revision){
+      // An unrelated workspace edit need not interrupt reading an unchanged thread.
+      const thread=data.threads.find(t=>t.id===req.body?.args?.[0]);
+      ensure(req.body?.action==='markThreadSeen' && thread && thread.lastAt===req.body.seenThrough,
+        409,'Dữ liệu đã thay đổi ở cửa sổ khác. Hãy thử lại.');
+    }
     const next=command?run(data,actor,revision,req.body.action,req.body.args):data;
     if(command)await persist(conn,data,next,actor,revision,req.body.action);
     const view=scope(command?await readData(conn,next):next,actor);

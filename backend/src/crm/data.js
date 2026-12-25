@@ -54,7 +54,7 @@ const defaults = {
 const emptyLists = 'transactions activities proposals classProposals shifts renewals'.split(' ');
 
 async function readData(conn, extra) {
-  const { BRANCHES, GRADE_GROUPS, ROLE_LABELS, monthKey } = await import('./domain.mjs');
+  const { BRANCHES, GRADE_GROUPS, ROLE_LABELS, monthKey, remainingDays } = await import('./domain.mjs');
   const firstBranch = BRANCHES[0];
   const [rows] = await conn.query(query);
   const db = Object.fromEntries(Object.keys(fields).map(k => [k, []]));
@@ -128,6 +128,12 @@ async function readData(conn, extra) {
     state.lessons.push({id:'B-'+c.id, classId:c.id,topic:'Buổi học mới',teacher:c.teacher,endedHoursAgo:0,done:false,students});
   }
   state.lessons.push(...legacy.values());
+  state.renewals=state.renewals.map(row=>{
+    if(!row.studentId)return row;
+    const child=people.find(s=>s.id===row.studentId && s.classId===row.classId && s.status==='Đang học');
+    if(!child)return row;
+    return {...row,endsInDays:remainingDays(row.endDate),branch:child.branch,student:child.name,parent:child.parentName,phone:child.phone};
+  });
   const stages={new:'new', consulting:'contacted', converted:'enrolled',cancelled:'lost'};
   merge('leads',db.leads,(r,old)=>({
     grade:'',student:'',course:'',channel:'',value:0,...old,id:old.id||uid('L',r.id),dbId:r.id,

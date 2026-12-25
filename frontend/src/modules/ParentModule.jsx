@@ -1,9 +1,11 @@
+import { useNow } from './controls'
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { BANKS, DAYS, addTicket, invoiceState, invoiceTotal, payInvoice, ticketSla, transferNote, useStore } from './store'
 import { buildVietQrPayload, buildVietQrUrl } from './vietqr'
 import { formatDate, formatMoney, percent } from './format'
-import { Avatar, Badge, Empty, Field, Kpi, Modal, PageHead, Progress, toast } from './ui'
+import { Avatar, Badge, Empty, Field, Kpi, Modal, PageHead, Progress } from './ui'
+import { toast } from './controls'
 
 const STATE = { pending: ['Chờ thanh toán', 'amber'], overdue: ['Quá hạn', 'red'], awaiting: ['Chờ trung tâm xác nhận', 'blue'], paid: ['Đã thanh toán', 'green'] }
 const ATTENDANCE = { present: ['Có mặt', 'green'], late: ['Đi muộn', 'amber'], absent: ['Vắng', 'red'] }
@@ -25,7 +27,7 @@ function CopyRow({ label, value }) {
 
 // Thanh toán VietQR: số tiền và nội dung do hệ thống tính, phụ huynh không sửa được. Mã QR sinh ngay trên máy.
 function PaymentModal({ invoice, bank, onClose }) {
-  const [qr, setQr] = useState('')
+  const [localQr, setQr] = useState('')
   const [error, setError] = useState('')
   const [left, setLeft] = useState(15 * 60)
   const [sent, setSent] = useState(false)
@@ -34,17 +36,12 @@ function PaymentModal({ invoice, bank, onClose }) {
 
   // Có mạng: dùng ảnh Quick Link của VietQR. Mất mạng hoặc ảnh lỗi: tự sinh mã chuẩn EMVCo ngay trên máy.
   const [offline, setOffline] = useState(!navigator.onLine)
+  const qr = offline ? localQr : buildVietQrUrl({ bankId: BANKS[bank.bankId], accountNo: bank.accountNo, amount: total, addInfo: note, accountName: bank.accountName })
   useEffect(() => {
-    try {
-      if (!offline) {
-        setQr(buildVietQrUrl({ bankId: BANKS[bank.bankId], accountNo: bank.accountNo, amount: total, addInfo: note, accountName: bank.accountName }))
-        return
-      }
+    if (!offline) return
+    Promise.resolve().then(() =>
       QRCode.toDataURL(buildVietQrPayload({ bin: BANKS[bank.bankId], accountNo: bank.accountNo, amount: total, addInfo: note }), { margin: 1, width: 480, errorCorrectionLevel: 'M' })
-        .then(setQr, () => setError('Không tạo được mã QR. Vui lòng chuyển khoản theo thông tin bên cạnh.'))
-    } catch (problem) {
-      setError(problem.message)
-    }
+    ).then(setQr, () => setError('Không tạo được mã QR. Vui lòng chuyển khoản theo thông tin bên cạnh.'))
   }, [bank, total, note, offline])
   useEffect(() => {
     const timer = window.setInterval(() => setLeft(value => Math.max(0, value - 1)), 1000)
@@ -196,8 +193,10 @@ function Results({ kids: children, store }) {
 }
 
 function Fees({ invoices, bank }) {
-  const [paying, setPaying] = useState(null)
-  const now = Date.now()
+  const [selectedId, setSelectedId] = useState(null)
+  const configured = Object.hasOwn(BANKS, bank?.bankId) && /^\d{6,19}$/.test(bank.accountNo) && bank.accountName?.trim().length >= 3
+  const paying = configured && invoices.find(item => item.id===selectedId && invoiceTotal(item)>0)
+  const now = useNow()
   const open = invoices.filter(item => item.status !== 'paid')
   const paid = invoices.filter(item => item.status === 'paid').sort((a, b) => b.paidAt - a.paidAt)
   const due = open.filter(item => item.status === 'pending')
@@ -228,7 +227,7 @@ function Fees({ invoices, bank }) {
               <footer>
                 <span>Hạn thanh toán: <strong>{formatDate(item.dueDate)}</strong></span>
                 {item.status === 'pending'
-                  ? <button type="button" className="button primary" disabled={!bank.accountNo} title={!bank.accountNo ? "Trung tâm chưa cấu hình tài khoản nhận" : ""} onClick={() => setPaying(item)}><i className="fa-solid fa-qrcode" aria-hidden="true"></i>{bank.accountNo ? 'Thanh toán VietQR' : 'Chưa cấu hình ngân hàng'}</button>
+                  ? <button type="button" className="button primary" disabled={!configured || invoiceTotal(item)<=0} title={!configured ? "Trung tâm chưa cấu hình tài khoản nhận" : ""} onClick={() => setSelectedId(item.id)}><i className="fa-solid fa-qrcode" aria-hidden="true"></i>{configured ? 'Thanh toán VietQR' : 'Chưa cấu hình ngân hàng'}</button>
                   : <span className="hm-form-note">Đã báo chuyển khoản, đang chờ kế toán xác nhận.</span>}
               </footer>
             </article>
@@ -251,7 +250,7 @@ function Fees({ invoices, bank }) {
           </div>
         )}
       </article>
-      {paying && <PaymentModal invoice={paying} bank={bank} onClose={() => setPaying(null)} />}
+      {paying && <PaymentModal invoice={paying} bank={bank} onClose={() => setSelectedId(null)} />}
     </>
   )
 }

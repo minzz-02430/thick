@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { BRANCHES, approvePayroll, myBranch, removeStaff, useStore } from './store'
+import { approvePayroll, removeStaff, useStore } from './store'
 import { ShiftBoard, StaffImport } from './Extras'
 import { exportCsv } from './format'
 import { StaffForm } from './forms'
-import { Avatar, Badge, BranchFilter, Empty, Kpi, Modal, PageHead, Progress, Select, Tabs, branchScope, inScope, money, percent } from './ui'
+import { Avatar, Badge, BranchFilter, Empty, Kpi, Modal, PageHead, Progress, Select, Tabs } from './ui'
+import { branchScope, inScope, money, percent } from './controls'
 
 export default function HrModule({ role, notify }) {
   const store = useStore()
@@ -28,10 +29,10 @@ export default function HrModule({ role, notify }) {
     <>
       <PageHead title="Quản lý nhân sự" description={showPayroll ? 'Hồ sơ nhân sự, chấm công trong ngày, KPI và phê duyệt bảng lương theo cơ sở.' : 'Hồ sơ nhân sự, chấm công trong ngày và KPI theo cơ sở.'}>
         <button type="button" className="button" onClick={() => notify(`Đã xuất ${exportCsv('nhan-su', [['Mã', row => row.id], ['Họ tên', row => row.name], ['Vị trí', row => row.role], ['Cơ sở', row => row.branch], ['SĐT', row => row.phone], ['Hợp đồng', row => row.contract], ['KPI (%)', row => row.kpi], ...(showPayroll ? [['Lương (triệu)', row => row.salary], ['Bảng lương', row => row.payroll]] : [])], staff)} nhân sự ra file CSV.`)}><i className="fa-solid fa-download" aria-hidden="true"></i>Xuất danh sách</button>
-        <StaffImport branch={role !== 'admin' ? myBranch() : scope === 'all' ? BRANCHES[0] : scope} />
+        <StaffImport branch={scope} />
         <button type="button" className="button" onClick={() => setAdding(true)}><i className="fa-solid fa-user-plus" aria-hidden="true"></i>Thêm nhân sự</button>
         {canApprove && pending.length > 0 && (
-          <button type="button" className="button primary" onClick={() => { approvePayroll(pending.map(item => item.id)); notify(`Đã duyệt ${pending.length} phiếu lương tháng 10.`) }}>
+          <button type="button" className="button primary" onClick={() => { approvePayroll(pending.map(item => item.id)); notify(`Đã duyệt ${pending.length} phiếu lương.`) }}>
             <i className="fa-solid fa-check-double" aria-hidden="true"></i>Duyệt {pending.length} phiếu lương
           </button>
         )}
@@ -40,8 +41,8 @@ export default function HrModule({ role, notify }) {
       <div className="kpi-grid">
         <Kpi label="Tổng nhân sự" value={staff.length} icon="fa-users" note={`${staff.filter(item => item.role.startsWith('Giáo viên')).length} giáo viên · ${staff.filter(item => !item.role.startsWith('Giáo viên')).length} vận hành`} />
         <Kpi label="Có mặt hôm nay" value={present} icon="fa-user-check" note={`${percent(present, staff.length)}% đã chấm công · ${onLeave} nghỉ phép hôm nay`} />
-        <Kpi label="KPI trung bình" value={staff.length ? Math.round(staff.reduce((sum, item) => sum + item.kpi, 0) / staff.length) : 0} unit="%" icon="fa-bullseye" note="Theo chỉ tiêu tháng 10" />
-        {showPayroll && <Kpi label="Quỹ lương chờ duyệt" value={money(pending.reduce((sum, item) => sum + item.salary, 0))} icon="fa-money-check-dollar" tone={pending.length ? 'warn' : 'good'} note={pending.length ? `${pending.length} phiếu · hạn duyệt 31/10` : 'Đã duyệt toàn bộ'} />}
+        <Kpi label="KPI trung bình" value={staff.length ? Math.round(staff.reduce((sum, item) => sum + item.kpi, 0) / staff.length) : 0} unit="%" icon="fa-bullseye" note="Theo chỉ tiêu nhân sự" />
+        {showPayroll && <Kpi label="Quỹ lương chờ duyệt" value={money(pending.reduce((sum, item) => sum + item.salary, 0))} icon="fa-money-check-dollar" tone={pending.length ? 'warn' : 'good'} note={pending.length ? `${pending.length} phiếu chờ duyệt` : 'Không có phiếu chờ duyệt'} />}
       </div>
 
       <article className="card hm-panel">
@@ -60,7 +61,7 @@ export default function HrModule({ role, notify }) {
               <thead>
                 {tab === 'staff' && <tr><th>NHÂN SỰ</th><th>VỊ TRÍ</th><th>SĐT</th><th>HỢP ĐỒNG</th><th>CƠ SỞ</th><th>NGÀY VÀO LÀM</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr>}
                 {tab === 'attendance' && <tr><th>NHÂN SỰ</th><th>GIỜ VÀO HÔM NAY</th><th>SỐ BUỔI DẠY THÁNG</th><th>KPI</th><th>ĐÁNH GIÁ</th></tr>}
-                {tab === 'payroll' && <tr><th>NHÂN SỰ</th><th>VỊ TRÍ</th><th>LƯƠNG THÁNG 10</th><th>TRẠNG THÁI</th><th></th></tr>}
+                {tab === 'payroll' && <tr><th>NHÂN SỰ</th><th>VỊ TRÍ</th><th>LƯƠNG THÁNG</th><th>TRẠNG THÁI</th><th></th></tr>}
               </thead>
               <tbody>
                 {staff.map(item => (

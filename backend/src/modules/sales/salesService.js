@@ -11,22 +11,24 @@ function generateContractCode() {
   return `CTR-${Date.now().toString(36).toUpperCase()}-${randomBytes(6).toString('hex').toUpperCase()}`;
 }
 
-async function createLead({ fullname, phone, email, status, assignedTo }) {
+async function createLead({ fullname, phone, email, status, assignedTo, branch, sales }) {
+  if(sales && !branch)throw createServiceError('Tài khoản chưa được gán cơ sở',403);
   if (assignedTo !== null) {
     const [assignees] = await pool.execute(
-      'SELECT id FROM users WHERE id = ? AND role = ? LIMIT 1',
+      'SELECT id,branch FROM users WHERE id = ? AND role = ? AND status=\'active\' LIMIT 1',
       [assignedTo, 'sales'],
     );
 
+    branch=assignees[0]?.branch || branch;
     if (assignees.length === 0) {
       throw createServiceError('Không tìm thấy tài khoản tư vấn viên được giao', 404);
     }
   }
 
   const [result] = await pool.execute(
-    `INSERT INTO leads (fullname, phone, email, status, assigned_to)
-     VALUES (?, ?, ?, ?, ?)`,
-    [fullname, phone, email, status, assignedTo],
+    `INSERT INTO leads (fullname, phone, email, status, assigned_to,branch)
+     VALUES (?, ?, ?, ?, ?,?)`,
+    [fullname, phone, email, status, assignedTo,branch||null],
   );
 
   return {
@@ -51,14 +53,17 @@ async function getLeadQueue(salesUserId) {
   return leads;
 }
 
-async function createContract({ studentId, classId, totalAmount }) {
+async function createContract({ studentId, classId, totalAmount, branch, sales }) {
+  if(sales && !branch)throw createServiceError('Tài khoản chưa được gán cơ sở',403);
   const [matches] = await pool.execute(
     `SELECT s.id AS student_id, c.id AS class_id
      FROM students AS s
      CROSS JOIN classes AS c
-     WHERE s.id = ? AND c.id = ?
+     WHERE s.id = ? AND c.id = ? AND c.status='active'
+       AND (? IS NULL OR (s.branch=? AND c.branch=?))
+       AND EXISTS (SELECT 1 FROM enrollments WHERE student_id=s.id AND class_id=c.id AND status='active')
      LIMIT 1`,
-    [studentId, classId],
+    [studentId, classId,branch,branch,branch],
   );
 
   if (matches.length === 0) {

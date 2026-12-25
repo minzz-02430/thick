@@ -1,14 +1,16 @@
+import { useNow } from './controls'
 import { useState } from 'react'
 import {
   BRANCHES, GRADE_GROUPS, PAYMENT_METHODS, STUDENT_STATUSES,
   addClass, addStaff, addStudent, addTransaction, invoiceTotal, myBranch, proposeClass, transferNote, updateStaff, updateTransaction, useStore,
 } from './store'
 import { formatMoney, formatMoneyInput, parseMoneyInput } from './format'
-import { Field, Modal, navigate, toast } from './ui'
+import { Field, Modal } from './ui'
+import { navigate, toast } from './controls'
 
 const PHONE = /^0\d{9}$/
-const todayIso = () => new Date().toISOString().slice(0, 10)
-const toIsoDate = time => new Date(time || Date.now()).toISOString().slice(0, 10)
+const todayIso = () => new Date(Date.now()+7*3600000).toISOString().slice(0, 10)
+const toIsoDate = time => new Date((time || Date.now())+7*3600000).toISOString().slice(0, 10)
 
 const useFields = initial => {
   const [form, setForm] = useState(initial)
@@ -37,12 +39,12 @@ export function StudentForm({ role, onClose, onCreated }) {
     classId: store.classes.find(item => item.branch === (role === 'admin' ? BRANCHES[0] : myBranch()))?.id || '',
     parentName: '',
     phone: '',
-    birth: '2014-05-15',
+    birth: '',
     branch: role === 'admin' ? BRANCHES[0] : myBranch(),
     status: STUDENT_STATUSES[0],
   })
   const [error, setError] = useState('')
-  const classes = store.classes.filter(item => item.branch === form.branch || role === 'admin')
+  const classes = store.classes.filter(item => item.branch === form.branch)
   const changeBranch = event => {
     const nextBranch = event.target.value
     const firstClass = store.classes.find(item => item.branch === nextBranch)
@@ -156,6 +158,7 @@ export function ClassForm({ role, onClose, onProposed }) {
 }
 
 export function StaffForm({ role, staff, onClose }) {
+  const today = new Date(useNow()).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})
   const isEdit = Boolean(staff)
   const [form, set, setForm] = useFields(staff
     ? {
@@ -164,8 +167,8 @@ export function StaffForm({ role, staff, onClose }) {
       phone: staff.phone || '',
       contract: staff.contract || 'Toàn thời gian',
       status: staff.status || 'Đang làm việc',
-      salary: formatMoneyInput(Math.round((Number(staff.salary) || 10) * 1e6)),
-      joined: staff.joined || new Date().toLocaleDateString('vi-VN'),
+      salary: formatMoneyInput(Math.round((Number(staff.salary) || 0) * 1e6)),
+      joined: staff.joined || today,
       branch: staff.branch || (role === 'admin' ? BRANCHES[0] : myBranch()),
     }
     : {
@@ -174,8 +177,8 @@ export function StaffForm({ role, staff, onClose }) {
       phone: '',
       contract: 'Toàn thời gian',
       status: 'Đang làm việc',
-      salary: '12.000.000',
-      joined: new Date().toLocaleDateString('vi-VN'),
+      salary: '',
+      joined: today,
       branch: role === 'admin' ? BRANCHES[0] : myBranch(),
     })
   const [error, setError] = useState('')
@@ -188,20 +191,22 @@ export function StaffForm({ role, staff, onClose }) {
   const submit = event => {
     event.preventDefault()
     if (!PHONE.test(form.phone.replace(/\s/g, ''))) return setError('Số điện thoại cần 10 chữ số, bắt đầu bằng 0.')
-    if (salaryValue < 1000000) return setSalaryError('Lương tháng cần từ 1.000.000 đ trở lên.')
+    if (role === 'admin' && salaryValue < 1000000) return setSalaryError('Lương tháng cần từ 1.000.000 đ trở lên.')
+    const values = { ...form, salary: salaryValue }
+    if (role !== 'admin') delete values.salary
     if (isEdit) {
-      const updated = updateStaff(staff.id, { ...form, salary: salaryValue })
+      const updated = updateStaff(staff.id, values)
       if (updated) toast(`Đã cập nhật nhân sự ${updated.name} (${updated.id}).`)
     } else {
-      const record = addStaff({ ...form, salary: salaryValue })
-      if (record) toast(`Đã thêm nhân sự ${record.name} (${record.id}) · Lương ${formatMoney(salaryValue)}.`)
+      const record = addStaff(values)
+      if (record) toast(`Đã thêm nhân sự ${record.name} (${record.id}).`)
     }
     return onClose()
   }
   return (
     <Modal
       title={isEdit ? `Chỉnh sửa nhân sự · ${staff.id}` : 'Thêm nhân sự'}
-      description={isEdit ? 'Cập nhật thông tin hồ sơ, vị trí, hợp đồng, trạng thái và mức lương của nhân sự.' : 'Tài khoản đăng nhập do Ban giám đốc cấp riêng ở Cài đặt.'}
+      description={role !== 'admin' ? 'Ban giám đốc quản lý mức lương riêng.' : isEdit ? 'Cập nhật thông tin hồ sơ, vị trí, hợp đồng, trạng thái và mức lương của nhân sự.' : 'Tài khoản đăng nhập do Ban giám đốc cấp riêng ở Cài đặt.'}
       onClose={onClose}
     >
       <form className="hm-form" onSubmit={submit}>
@@ -219,7 +224,7 @@ export function StaffForm({ role, staff, onClose }) {
             )}
           </Field>
         )}
-        <Field
+        {role === 'admin' && <Field
           label="Lương tháng (đồng)"
           error={salaryError}
           hint={salaryValue > 0 ? `Định dạng: ${salaryValue.toLocaleString('vi-VN')} đ (= ${(salaryValue / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} triệu đồng/tháng)` : 'Nhập số tiền, hệ thống tự động phân cách hàng nghìn'}
@@ -235,7 +240,7 @@ export function StaffForm({ role, staff, onClose }) {
               placeholder="12.000.000"
             />
           )}
-        </Field>
+        </Field>}
         <Actions onClose={onClose} label={isEdit ? 'Lưu thay đổi' : 'Lưu nhân sự'} />
       </form>
     </Modal>

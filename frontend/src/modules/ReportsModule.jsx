@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { setTarget, monthKey, useStore } from './store'
 import { classCount, debtTotal, groupBreakdown, inBranch, monthTotal, monthlyHistory, studentCount } from './selectors'
 import { exportCsv, formatMoney, percent } from './format'
-import { Badge, BarChart, BranchFilter, Donut, Kpi, LineChart, PageHead, Progress, branchScope, toast } from './ui'
+import { Badge, BarChart, BranchFilter, Donut, Kpi, LineChart, PageHead, Progress } from './ui'
+import { branchScope, toast } from './controls'
 
 export default function ReportsModule({ role }) {
   const store = useStore()

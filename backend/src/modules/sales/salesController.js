@@ -56,6 +56,8 @@ async function createLead(req, res, next) {
       email: body.email?.trim().toLowerCase() || null,
       status: body.status ?? 'new',
       assignedTo,
+      branch:req.user.branch,
+      sales:req.user.role==='sales',
     });
 
     return res.status(201).json({
@@ -115,6 +117,8 @@ async function createContract(req, res, next) {
       studentId,
       classId,
       totalAmount,
+      branch:req.user.role==='admin'?null:req.user.branch,
+      sales:req.user.role==='sales',
     });
 
     return res.status(201).json({
