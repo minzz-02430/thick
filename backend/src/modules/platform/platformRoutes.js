@@ -1,3 +1,4 @@
+const { creditContract } = require('../finance/creditContract');
 // Các endpoint bổ sung theo bản audit (Prompt 12): cấp tài khoản, thông báo, tin nhắn, giao việc, hóa đơn, xuất CSV.
 // Nguyên tắc: không bao giờ tin role, branch hay amount gửi trong body; mọi giá trị đó lấy từ req.user hoặc từ DB.
 const crypto = require('node:crypto');
@@ -197,14 +198,14 @@ router.patch('/tasks/:id', handle(async (req, res) => {
 }));
 
 // ---- Hóa đơn: phụ huynh chỉ thấy con mình, quản lý chỉ thấy cơ sở mình ----
-const INVOICE_SQL = `SELECT i.id, i.invoice_number, i.amount_paid, i.status, i.created_at, s.id AS student_id, s.name AS student_name, s.branch
-  FROM invoices i JOIN contracts c ON c.id = i.contract_id JOIN students s ON s.id = c.student_id`;
+const INVOICE_SQL = `SELECT i.id, i.invoice_number, i.amount_paid, i.status, i.created_at, s.id AS student_id, s.name AS student_name, COALESCE(k.branch,s.branch) AS branch
+  FROM invoices i JOIN contracts c ON c.id = i.contract_id JOIN students s ON s.id = c.student_id LEFT JOIN classes k ON k.id=c.class_id`;
 
 function invoiceScope(req) {
   if (req.user.role === 'parent') {
     return { where: 'EXISTS (SELECT 1 FROM parent_student ps WHERE ps.student_id = s.id AND ps.parent_id = ?)', params: [req.user.id] };
   }
-  return req.branchScope ? { where: 's.branch = ?', params: [req.branchScope] } : { where: '1 = 1', params: [] };
+  return req.branchScope ? { where: 'COALESCE(k.branch,s.branch) = ?', params: [req.branchScope] } : { where: '1 = 1', params: [] };
 }
 
 const invoiceRoles = requireRole('admin', 'manager', 'parent');
@@ -254,11 +255,7 @@ router.post('/invoices/:id/confirm-payment', requireRole('admin', 'manager'), sc
     await connection.beginTransaction();
     const [marked] = await connection.execute("UPDATE invoices SET status = 'paid', paid_at = UTC_TIMESTAMP(), cashier_id = ? WHERE id = ? AND status <> 'paid'", [req.user.id, invoice.id]);
     if (marked.affectedRows !== 1) fail('Hóa đơn đã được xác nhận trước đó', 409);
-    await connection.execute(
-      `UPDATE contracts SET payment_status = IF(paid_amount + ? >= total_amount, 'paid', 'partially_paid'), paid_amount = paid_amount + ?
-       WHERE id = (SELECT contract_id FROM invoices WHERE id = ?)`,
-      [invoice.amount_paid, invoice.amount_paid, invoice.id],
-    );
+    await creditContract(connection, invoice.id, invoice.amount_paid);
     await connection.commit();
   } catch (error) {
     await connection.rollback();
@@ -276,7 +273,7 @@ router.post('/invoices/:id/confirm-payment', requireRole('admin', 'manager'), sc
 const EXPORTS = {
   students: { roles: ['admin', 'manager'], sql: 'SELECT s.id, s.name, s.grade, s.branch FROM students s', branch: 's.branch' },
   leads: { roles: ['admin', 'manager', 'sales'], sql: 'SELECT l.id, l.fullname, l.phone, l.email, l.status, l.branch FROM leads l', branch: 'l.branch' },
-  invoices: { roles: ['admin', 'manager'], sql: INVOICE_SQL, branch: 's.branch' },
+  invoices: { roles: ['admin', 'manager'], sql: INVOICE_SQL, branch: 'COALESCE(k.branch,s.branch)' },
 };
 const csvCell = (value) => {
   const cell = value instanceof Date ? value.toISOString() : String(value ?? '');

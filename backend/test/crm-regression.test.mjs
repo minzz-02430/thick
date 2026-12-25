@@ -124,3 +124,21 @@ test('Managers can maintain staff without seeing or overriding approved salaries
   d=run(d,admin,5,'updateStaff',[id,{salary:14000000}])
   assert.equal(d.staff[0].payroll,'Chờ duyệt')
 })
+test('A transfer does not move a paid invoice or its receipt to the new branch',async()=>{
+  const rows=[
+    ['students',{id:1,name:'QA',branch:other}],
+    ['classes',{id:2,branch,name:'Original class',status:'active'}],
+    ['contracts',{id:3,student_id:1,class_id:2}],
+    ['invoices',{id:4,contract_id:3,invoice_number:'I-1',status:'paid',amount_paid:'300000',paid_at:'2026-12-15 10:00:00'}],
+  ].map(([entity,record])=>({entity,record}))
+  const d=await readData({query:async()=>[rows]},{
+    transactions:[{id:'P1',invoiceId:'I-1',type:'income',amount:999,branch:other}],
+  })
+  const original=scope(d,{role:'manager',branch,username:'m'})
+  const transferred=scope(d,{role:'manager',branch:other,username:'n'})
+  assert.equal(original.invoices.length,1)
+  assert.equal(original.transactions[0].amount,300000)
+  assert.equal(original.transactions[0].at,original.invoices[0].paidAt)
+  assert.equal(transferred.invoices.length,0)
+  assert.equal(transferred.transactions.length,0)
+})

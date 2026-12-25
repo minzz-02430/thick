@@ -144,13 +144,18 @@ async function readData(conn, extra) {
     const contract = db.contracts.find(c=>c.id===r.contract_id);
     const s=student(contract?.student_id);
     if(!s)return null;
+    // A transfer changes the student's current branch, not the class on an existing contract.
+    const courseClass=db.classes.find(k=>k.id===contract.class_id);
     const amount=Number(r.amount_paid),at=ms(r.created_at);
     return {month:monthKey(at),dueDate:at+7*86400000,...old,dbId:r.id,id:old.id||r.invoice_number,studentId:s.id,student:s.name,
-      parent:s.parentName,parentUser:s.parent,branch:s.branch,classLabel:klass(contract.class_id)?.name || '',
+      parent:s.parentName,parentUser:s.parent,branch:courseClass?.branch||s.branch,classLabel:courseClass?.name || '',
       sessions:1,unitPrice:amount,deduction:0,extra:0,status:r.status,paidAt:r.status==='paid'?(ms(r.paid_at)||old.paidAt||at):null};
   });
   for(const i of state.invoices.filter(i=>i.status==='paid')){
-    if(!state.transactions.some(t=>t.invoiceId===i.id))state.transactions.push({
+    const posted=state.transactions.find(t=>t.invoiceId===i.id);
+    if(posted){
+      Object.assign(posted,{amount:i.unitPrice,branch:i.branch,at:i.paidAt});
+    }else state.transactions.push({
       id:'PT-'+i.id,type:'income',category:'Học phí',amount:i.unitPrice,at:i.paidAt,by:'Trung tâm',payer:i.parent,note:'Hóa đơn '+i.id,
       phone:'',studentId:i.studentId,studentName:i.student,classLabel:i.classLabel,method:'',reference:i.id,branch:i.branch,invoiceId:i.id});
   }

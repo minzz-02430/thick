@@ -69,11 +69,11 @@ pool.execute = async (sql, params = []) => {
     const rest = [...params];
     if (has('i.id = ?')) { const id = rest.shift(); rows = rows.filter((item) => item.id === id); }
     if (has('parent_student ps')) { const parent = rest.shift(); rows = rows.filter((item) => db.parentStudent.some((link) => link.parent_id === parent && link.student_id === item.student_id)); }
-    if (has('s.branch = ?')) { const branch = rest.shift(); rows = rows.filter((item) => item.branch === branch); }
+    if (has('COALESCE(k.branch,s.branch) = ?')) { const branch = rest.shift(); rows = rows.filter((item) => item.branch === branch); }
     return [rows];
   }
   if (has("UPDATE invoices SET status = 'awaiting'")) { db.invoices.find((item) => item.id === params[0]).status = 'awaiting'; return [{ affectedRows: 1 }]; }
-  if (has('UPDATE contracts SET payment_status = IF(paid_amount + ?')) { db.contractPaid = (db.contractPaid ?? 0) + Number(params[0]); return [{ affectedRows: 1 }]; }
+  if (has('UPDATE contracts SET payment_status = IF(paid_amount + CAST(?')) { db.contractPaid = (db.contractPaid ?? 0) + Number(params[0]); return [{ affectedRows: 1 }]; }
   if (has("SELECT id FROM users WHERE role = 'manager' AND branch = ?")) return [db.users.filter((item) => item.role === 'manager' && item.branch === params[0])];
   if (has("UPDATE invoices SET status = 'paid'")) { db.invoices.find((item) => item.id === params[1]).status = 'paid'; return [{ affectedRows: 1 }]; }
   if (has('SELECT parent_id FROM parent_student')) return [db.parentStudent.filter((item) => item.student_id === params[0])];

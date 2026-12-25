@@ -211,6 +211,9 @@ test('real MySQL: admin login, contract creation, and invoice payment', {
   const accountantToken = accountantLogin.body?.data?.token;
   assert.equal(typeof accountantToken, 'string');
 
+  const revenueBefore = await request(server, 'GET', '/api/v1/finance/dashboard/revenue', undefined, accountantToken);
+  assert.equal(revenueBefore.status, 200);
+
   const invoiceResponse = await request(
     server,
     'POST',
@@ -229,14 +232,21 @@ test('real MySQL: admin login, contract creation, and invoice payment', {
   assert.equal(Number(pendingContracts[0].paid_amount), 0);
   assert.equal(pendingContracts[0].payment_status, 'unpaid');
 
-  const confirmResponse = await request(
-    server,
-    'POST',
-    `/api/v1/invoices/${invoiceResponse.body.data.invoice.id}/confirm-payment`,
-    {},
-    adminToken,
+  const invoiceId = invoiceResponse.body.data.invoice.id;
+  const confirm = () => request(server, 'POST', `/api/v1/invoices/${invoiceId}/confirm-payment`, {}, adminToken);
+
+  // A later adjustment to the contract must not leave a paid invoice after a failed credit.
+  await pool.execute('UPDATE contracts SET total_amount = 249 WHERE id = ?', [contractId]);
+  assert.equal((await confirm()).status, 409);
+  const [[uncredited]] = await pool.execute(
+    'SELECT i.status, c.paid_amount FROM invoices i JOIN contracts c ON c.id=i.contract_id WHERE i.id=?', [invoiceId],
   );
-  assert.equal(confirmResponse.status, 200, JSON.stringify(confirmResponse.body));
+  assert.equal(uncredited.status, 'pending');
+  assert.equal(Number(uncredited.paid_amount), 0);
+  await pool.execute('UPDATE contracts SET total_amount = 250 WHERE id = ?', [contractId]);
+
+  const attempts = await Promise.all([confirm(), confirm()]);
+  assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
 
   const [updatedContracts] = await pool.execute(
     'SELECT total_amount, paid_amount, payment_status FROM contracts WHERE id = ?',
@@ -247,6 +257,19 @@ test('real MySQL: admin login, contract creation, and invoice payment', {
   assert.equal(Number(updatedContracts[0].paid_amount), 250);
   assert.equal(updatedContracts[0].payment_status, 'paid');
 
+  // Moving a learner must not transfer past payments or expose invoices to the new branch.
+  await pool.execute('UPDATE students SET branch=? WHERE id=?', ['Hà Đông',studentId]);
+  const invoicePath = `/api/v1/invoices/${invoiceId}`;
+  const original = await request(server, 'GET', invoicePath, undefined, accountantToken);
+  assert.equal(original.status, 200);
+  assert.equal(original.body.data.invoice.branch, 'Nguyễn Chí Thanh');
+  const monthly = await request(server, 'GET', '/api/v1/finance/dashboard/revenue', undefined, accountantToken);
+  assert.equal(monthly.status, 200);
+  assert.equal(Math.round(Number(monthly.body.totalRevenue)*100) - Math.round(Number(revenueBefore.body.totalRevenue)*100), 25000);
+  await pool.execute('UPDATE users SET branch=? WHERE id=?', ['Hà Đông',accountantId]);
+  const transferred = await request(server, 'GET', invoicePath, undefined, accountantToken);
+  assert.equal(transferred.status, 404);
+
   const [invoices] = await pool.execute(
     `SELECT amount_paid, payment_method
      FROM invoices
@@ -256,4 +279,20 @@ test('real MySQL: admin login, contract creation, and invoice payment', {
   assert.equal(invoices.length, 1);
   assert.equal(Number(invoices[0].amount_paid), 250);
   assert.equal(invoices[0].payment_method, 'bank_transfer');
+
+  // Boundary case for string parameters on TiDB. Binary floating point would reject 0.1 + 0.2.
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.execute('UPDATE contracts SET total_amount=0.30, paid_amount=0.10 WHERE id=?', [contractId]);
+    await conn.execute('UPDATE invoices SET amount_paid=0.20 WHERE id=?', [invoiceId]);
+    const { creditContract } = require('../src/modules/finance/creditContract');
+    await creditContract(conn, invoiceId, '0.20');
+    const [[complete]] = await conn.execute('SELECT paid_amount, payment_status FROM contracts WHERE id=?', [contractId]);
+    assert.equal(Number(complete.paid_amount), 0.30);
+    assert.equal(complete.payment_status, 'paid');
+  } finally {
+    await conn.rollback();
+    conn.release();
+  }
 });

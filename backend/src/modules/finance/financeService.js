@@ -38,9 +38,10 @@ async function createInvoice({ contractId, amountPaid, paymentMethod, cashierId,
     transactionStarted = true;
 
     const [contracts] = await connection.execute(
-      `SELECT c.id, c.total_amount, c.paid_amount, c.payment_status, c.student_id, s.branch
+      `SELECT c.id, c.total_amount, c.paid_amount, c.payment_status, c.student_id, COALESCE(k.branch,s.branch) AS branch
        FROM contracts AS c
        INNER JOIN students AS s ON s.id = c.student_id
+       LEFT JOIN classes k ON k.id=c.class_id
        WHERE c.id = ?
        FOR UPDATE`,
       [contractId],
@@ -146,7 +147,8 @@ async function getCurrentMonthRevenue(branch=null) {
      FROM invoices
      WHERE status = 'paid'
        AND (? IS NULL OR contract_id IN (
-         SELECT ct.id FROM contracts ct JOIN students s ON s.id=ct.student_id WHERE s.branch=?
+         SELECT ct.id FROM contracts ct JOIN students s ON s.id=ct.student_id
+         LEFT JOIN classes k ON k.id=ct.class_id WHERE COALESCE(k.branch,s.branch)=?
        ))
        AND DATE_FORMAT(DATE_ADD(COALESCE(paid_at,created_at), INTERVAL 7 HOUR), '%Y-%m') = DATE_FORMAT(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR), '%Y-%m')
      GROUP BY DATE_FORMAT(DATE_ADD(COALESCE(paid_at,created_at), INTERVAL 7 HOUR), '%Y-%m')`, [branch,branch],
@@ -190,7 +192,7 @@ async function getDashboardKpis(branch=null) {
        (
          SELECT COALESCE(SUM(ct.total_amount), 0.00)
          FROM contracts AS ct JOIN students s ON s.id=ct.student_id
-         WHERE (? IS NULL OR s.branch=?)
+         LEFT JOIN classes k ON k.id=ct.class_id WHERE (? IS NULL OR COALESCE(k.branch,s.branch)=?)
        ) AS total_contract_amount`, [branch,branch,branch,branch,branch,branch],
   );
 

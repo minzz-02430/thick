@@ -1,3 +1,4 @@
+const { creditContract } = require('../modules/finance/creditContract');
 const { ensure } = require('./errors');
 const { days } = require('./data');
 const { randomUUID } = require('node:crypto');
@@ -88,7 +89,7 @@ async function persist(conn, before, after, actor, revision, action) {
       if(i.status==='paid'){
         const receipt=after.transactions.find(t=>t.invoiceId===i.id);
         ensure(receipt?.amount===amount,400,'Số tiền phải khớp với hóa đơn.');
-        await sql("UPDATE contracts SET payment_status=IF(paid_amount+?>=total_amount,'paid','partially_paid'),paid_amount=paid_amount+? WHERE id=(SELECT contract_id FROM invoices WHERE id=?)",[amount,amount,i.dbId]);
+        await creditContract(conn,i.dbId,amount);
       }
     }
   }
