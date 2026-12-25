@@ -16,11 +16,10 @@ export const debtTotal = (state, branch) => sum(unpaidInvoices(state, branch), i
 export const payrollPending = (state, branch) => state.staff.filter(item => item.payroll === 'Chờ duyệt' && inBranch(item, branch))
 export const payrollTotal = (state, branch) => sum(payrollPending(state, branch), item => item.salary) * 1e6
 
-// 6 tháng gần nhất: 5 tháng lịch sử + tháng hiện tại tính từ phiếu thu/chi thật.
+// Sum exact VND per branch. Never estimate a branch using its current share of students.
 export function monthlyHistory(state, branch) {
-  const share = studentCount(state, branch) / Math.max(studentCount(state, 'all'),1)
-  return [
-    ...state.history.map(item => ({ label: item.label, students: Math.round(item.students * share), income: Math.round(item.income * share) * 1e6, expense: Math.round(item.expense * share) * 1e6 })),
-    { label: `T${new Date().getMonth() + 1}`, students: studentCount(state, branch), income: monthTotal(state, branch, 'income'), expense: monthTotal(state, branch, 'expense') },
-  ]
+  return state.history.map(({label,branches}) => {
+    const rows=branches.filter(row=>inBranch(row,branch))
+    return {label,students:sum(rows,r=>r.students),income:sum(rows,r=>r.income),expense:sum(rows,r=>r.expense)}
+  })
 }

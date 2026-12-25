@@ -286,7 +286,7 @@ export function TransactionForm({ role, type, record, onClose }) {
   const amountValue = parseMoneyInput(form.amount)
 
   const unpaidInvoices = store.invoices.filter(item => item.status !== 'paid' && (role === 'admin' || item.branch === myBranch()))
-  const branchStudents = store.students.filter(item => role === 'admin' || item.branch === myBranch())
+  const branchStudents = store.students.filter(item => item.classId && item.status === 'Đang học' && (role === 'admin' || item.branch === myBranch()))
   const classNameOf = classId => store.classes.find(item => item.id === classId)?.name || ''
 
   const handleQuickPick = event => {
@@ -338,6 +338,7 @@ export function TransactionForm({ role, type, record, onClose }) {
 
   const submit = event => {
     event.preventDefault()
+    if (!record && type==='income' && form.category==='Học phí' && !form.studentId && !form.invoiceId) return setAmountError('Chọn học viên đã xếp lớp hoặc hóa đơn cần thu.')
     if (amountValue < 1000) return setAmountError('Số tiền cần từ 1.000 đ trở lên.')
     const payload = { ...form, amount: amountValue, type }
     if (record) {
@@ -375,8 +376,8 @@ export function TransactionForm({ role, type, record, onClose }) {
                       ))}
                     </optgroup>
                   )}
-                  <optgroup label="Hồ sơ học viên đang theo học">
-                    {branchStudents.slice(0, 40).map(stu => (
+                  <optgroup label="Học viên đã xếp lớp · cần xếp lớp trước khi thu">
+                    {branchStudents.map(stu => (
                       <option key={stu.id} value={`STU:${stu.id}`}>
                         [{stu.id}] {stu.name} · {classNameOf(stu.classId) || stu.grade} · PH {stu.parentName} ({stu.phone})
                       </option>

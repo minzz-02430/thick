@@ -119,6 +119,7 @@ async function login({ email, password }) {
   }
   if (user.status === 'pending') throw createServiceError('Tài khoản đang chờ trung tâm xác nhận.', 403);
   failures.delete(email);
+  await pool.execute('UPDATE users SET last_login_at=UTC_TIMESTAMP() WHERE id=?', [user.id]);
 
   return {
     ...issueTokens(user),
@@ -191,8 +192,15 @@ async function requestOtp(email) {
     'INSERT INTO password_otps (user_id, code_hash, expires_at, attempts) VALUES (?, ?, ?, 0)',
     [users[0].id, await bcrypt.hash(code, SALT_ROUNDS), new Date(Date.now() + OTP_MS)],
   );
-  // shortcut: chưa nối dịch vụ gửi email nên mã chỉ được ghi log ngoài môi trường production; nối SMTP trước khi chạy thật.
-  if (!process.env.VERCEL && process.env.NODE_ENV !== 'production') console.info(`[OTP demo] ${email}: ${code}`);
+  if (process.env.NODE_ENV !== 'test') {
+    const response = await fetch('https://api.resend.com/emails', {
+      method:'POST', signal:AbortSignal.timeout(8000),
+      headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({from:process.env.OTP_FROM,to:[email],subject:'Đặt lại mật khẩu Hòa Ma Toán',
+        text:'Mã xác nhận của bạn là '+code+'. Mã có hiệu lực 5 phút. Không chia sẻ mã này.'})
+    });
+    if(!response.ok)throw createServiceError('Dịch vụ email tạm thời không khả dụng.',503);
+  }
   return code;
 }
 

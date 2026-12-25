@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   BRANCHES, DAYS, myBranch, ROOMS, STUDENT_STATUSES,
-  assignStudentClass, decideClassProposal, decideProposal, findConflicts, freeRooms, invoiceTotal, lessonSla, removeSession, saveLesson, saveSession, scanConflicts, setStudentStatus, useStore,
+  assignStudentClass, decideClassProposal, decideProposal, findConflicts, freeRooms, invoiceTotal, lessonSla, removeSession, saveLesson, startLesson, saveSession, scanConflicts, setStudentStatus, useStore,
 } from './store'
 import { exportCsv, formatDate, formatMoney } from './format'
 import { ClassForm, StudentForm } from './forms'
@@ -111,10 +111,9 @@ function StudentDetailModal({ student, store, onClose, onTransfer }) {
   const klass = store.classes.find(item => item.id === student.classId)
   const sessions = store.sessions.filter(item => item.classId === student.classId)
   const lessonHistory = store.lessons
-    .filter(lesson => lesson.classId === student.classId)
-    .map(lesson => ({ lesson, entry: lesson.students.find(item => item.name === student.name) }))
+    .map(lesson => ({ lesson, entry: lesson.students.find(item => item.studentId === student.id) }))
     .filter(item => item.entry)
-  const invoices = store.invoices.filter(item => item.studentId === student.id || item.student === student.name)
+  const invoices = store.invoices.filter(item => item.studentId === student.id)
 
   return (
     <Modal
@@ -197,6 +196,10 @@ function StudentDetailModal({ student, store, onClose, onTransfer }) {
       )}
 
       <h3 className="hm-subtitle" style={{ marginTop: 16 }}>Sổ điểm danh & nhận xét các buổi học ({lessonHistory.length} buổi)</h3>
+      {student.previousGrades?.length>0 && <details>
+        <summary>Điểm cũ chưa gắn buổi học</summary>
+        {student.previousGrades.map(g=><p key={g.id}>{formatDate(g.at)} · {g.score} điểm · {g.feedback}</p>)}
+      </details>}
       {!lessonHistory.length ? <Empty icon="fa-clipboard-check">Chưa có dữ liệu buổi học.</Empty> : (
         <div className="table-wrap">
           <table>
@@ -457,12 +460,12 @@ function SessionForm({ initial, classes, sessions, onClose, notify }) {
   const validTime = form.start < form.end
   const conflicts = validTime ? findConflicts(form, sessions) : []
   const suggestions = conflicts.some(item => item.kind === 'room') ? freeRooms(form, sessions) : []
-  const teachers = [...new Set(classes.map(item => item.teacher))]
+
 
   const submit = event => {
     event.preventDefault()
     if (!validTime || conflicts.length) return
-    saveSession(form)
+    saveSession({id:form.id,classId:form.classId,branch:form.branch,day:form.day,start:form.start,end:form.end,room:form.room,teacher:form.teacher})
     notify(`Đã lưu buổi ${className(form.classId)} · ${DAYS[form.day]} ${form.start}–${form.end} · ${form.room}. Không phát hiện xung đột.`)
     onClose()
   }
@@ -475,7 +478,7 @@ function SessionForm({ initial, classes, sessions, onClose, notify }) {
         <Field label="Bắt đầu">{id => <input id={id} type="time" required value={form.start} onChange={set('start')} />}</Field>
         <Field label="Kết thúc" error={!validTime && 'Giờ kết thúc phải sau giờ bắt đầu.'}>{id => <input id={id} type="time" required value={form.end} onChange={set('end')} />}</Field>
         <Field label="Phòng học">{id => <select id={id} value={form.room} onChange={set('room')}>{ROOMS.map(room => <option key={room}>{room}</option>)}</select>}</Field>
-        <Field label="Giáo viên">{id => <select id={id} value={form.teacher} onChange={set('teacher')}>{teachers.map(name => <option key={name}>{name}</option>)}</select>}</Field>
+        <Field label="Giáo viên">{id => <input id={id} readOnly value={form.teacher} />}</Field>
 
         <div className={`hm-scan ${conflicts.length ? 'bad' : 'good'}`} role="status">
           <i className={`fa-solid ${conflicts.length ? 'fa-triangle-exclamation' : 'fa-shield-halved'}`} aria-hidden="true"></i>
@@ -562,6 +565,7 @@ export function LessonForm({ lesson, className, onClose, notify }) {
       : item)))
   }
   const save = done => {
+    if (students.some(s=>s.score!=='' && (+s.score<0 || +s.score>10))) return notify('Điểm phải từ 0 đến 10.')
     saveLesson(lesson.id, students, done)
     notify(done ? `Đã gửi điểm danh và nhận xét buổi ${lesson.id} (${students.length} học sinh) cho phụ huynh.` : 'Đã lưu nháp điểm danh và điểm.')
     onClose()
@@ -580,10 +584,10 @@ export function LessonForm({ lesson, className, onClose, notify }) {
           </thead>
           <tbody>
             {students.map((item, index) => (
-              <tr key={item.name}>
+              <tr key={item.studentId}>
                 <td>{index + 1}</td>
                 <td>
-                  <strong>{item.name}</strong>
+                  <strong>{item.name}</strong> <small>{item.studentId}</small>
                   {item.isNew && <>{' '}<Badge tone="green">Học sinh mới</Badge></>}
                 </td>
                 <td>
@@ -594,7 +598,7 @@ export function LessonForm({ lesson, className, onClose, notify }) {
                   </select>
                 </td>
                 <td><input aria-label={`Điểm ${item.name}`} type="number" min="0" max="10" step="0.5" value={item.score} onChange={set(index, 'score')} disabled={!editable || item.status === 'absent'} placeholder="0–10" /></td>
-                <td><input aria-label={`Nhận xét ${item.name}`} value={item.comment} onChange={set(index, 'comment')} disabled={!editable || item.status === 'absent'} placeholder={item.status === 'absent' ? 'Vắng: hệ thống tự báo phụ huynh' : 'Nhận xét ngắn về buổi học'} /></td>
+                <td><input aria-label={`Nhận xét ${item.name}`} maxLength={500} value={item.comment} onChange={set(index, 'comment')} disabled={!editable || item.status === 'absent'} placeholder={item.status === 'absent' ? 'Vắng: hệ thống tự báo phụ huynh' : 'Nhận xét ngắn về buổi học'} /></td>
               </tr>
             ))}
           </tbody>
@@ -611,13 +615,13 @@ export function LessonForm({ lesson, className, onClose, notify }) {
                 <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>Điền nhanh {missing} HS còn lại
               </button>
             )}
-            <button type="button" className="button" onClick={() => save(false)}>Lưu nháp</button>
+            {!lesson.done && <button type="button" className="button" onClick={() => save(false)}>Lưu nháp</button>}
             <button type="button" className="button primary" disabled={missing > 0} onClick={() => save(true)}><i className="fa-solid fa-paper-plane" aria-hidden="true"></i>Gửi phụ huynh</button>
           </>
         ) : (
           <>
             <span className="hm-form-note">Buổi học này đã gửi nhận xét cho {students.length}/{students.length} phụ huynh.</span>
-            <button type="button" className="button" onClick={() => setEditable(true)}>Mở lại để chỉnh sửa</button>
+            {!lesson.legacy && <button type="button" className="button" onClick={() => setEditable(true)}>Mở lại để chỉnh sửa</button>}
             <button type="button" className="button primary" onClick={onClose}>Đóng</button>
           </>
         )}
@@ -823,7 +827,10 @@ export default function EducationModule({ role, notify }) {
           </div>
         </div>
         {tab === 'timetable' && <Timetable sessions={sessions} allSessions={store.sessions} classes={store.classes} onEdit={setEditing} />}
-        {tab === 'sla' && <SlaBoard lessons={lessons} className={className} onOpen={setLesson} />}
+        {tab === 'sla' && <>
+          {classes.filter(c=>c.size && !lessons.some(l=>l.classId===c.id && !l.done)).map(c=><button key={c.id} className="button small" onClick={()=>startLesson(c.id)}>Tạo buổi mới · {c.name}</button>)}
+          <SlaBoard lessons={lessons} className={className} onOpen={setLesson} />
+        </>}
         {tab === 'classes' && <ClassTable classes={classes} onViewRoster={openClassRoster} />}
         {tab === 'students' && (
           <StudentDirectory

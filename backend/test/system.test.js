@@ -24,6 +24,7 @@ let supportRequest;
 const leadQueue = [];
 
 pool.execute = async (sql, params) => {
+  if (sql.includes('UPDATE users SET last_login_at')) return [{ affectedRows: 1 }];
   if (sql.includes('SELECT id, email, role, branch, status, must_change_password, token_version FROM users WHERE id = ?')) {
     const testUsers = {
       1: { id: 1, email: 'admin@example.com', role: 'admin' },
@@ -219,7 +220,7 @@ pool.getConnection = async () => ({
 
 const originalPoolExecute = pool.execute;
 pool.execute = async (sql, params) => {
-  if (sql.includes('DATE_FORMAT(created_at')) {
+  if (sql.includes('DATE_FORMAT(DATE_ADD(COALESCE(paid_at')) {
     return [[{ month: '2026-11', totalRevenue: '250.00' }]];
   }
 

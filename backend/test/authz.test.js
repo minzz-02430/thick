@@ -26,6 +26,7 @@ const db = {
 const byId = (id) => db.users.find((item) => item.id === Number(id));
 
 pool.execute = async (sql, params = []) => {
+  if (sql.includes('UPDATE users SET last_login_at')) return [{ affectedRows: 1 }];
   const has = (part) => sql.includes(part);
   if (has('token_version FROM users WHERE id = ?') || has('SELECT id, role, branch FROM users WHERE id') || has('SELECT id, branch FROM users WHERE id = ?')) return [[byId(params[0])].filter(Boolean).map((item) => ({ ...item }))];
   if (has('SELECT id, branch FROM users WHERE id IN')) return [db.users.filter((item) => params.includes(item.id))];

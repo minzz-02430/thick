@@ -71,7 +71,7 @@ function Ledger({ rows, canWrite, onEdit }) {
                 <td>{row.note}<br /><small>Người lập: {row.by}</small></td>
                 <td>{row.branch}</td>
                 <td><strong>{row.type === 'income' ? '+' : '−'}{formatMoney(row.amount)}</strong></td>
-                <td>{canWrite && (
+                <td>{row.invoiceId ? <Badge tone="green">Đã chốt · {row.invoiceId}</Badge> : canWrite && (
                   <span className="hm-row-actions">
                     <button type="button" className="hm-icon-btn" aria-label={`Sửa phiếu ${row.id}`} onClick={() => onEdit(row)}><i className="fa-solid fa-pen" aria-hidden="true"></i></button>
                     <button type="button" className="hm-icon-btn" aria-label={`Xóa phiếu ${row.id}`} onClick={() => {

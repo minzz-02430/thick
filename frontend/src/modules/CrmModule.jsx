@@ -214,9 +214,9 @@ function Targets({ targets, leads }) {
             const rate = percent(item.actual, item.target)
             return (
               <li key={item.branch}>
-                <div><strong>{item.branch}</strong><span>{item.actual}/{item.target} học viên</span></div>
+                <div><strong>{item.branch}</strong><span>{item.actual}/{item.target || "chưa đặt"} học viên</span></div>
                 <Progress value={rate} tone={rate >= 85 ? 'green' : rate >= 60 ? 'orange' : 'red'} label={`Chỉ tiêu ${item.branch}`} />
-                <Badge tone={rate >= 85 ? 'green' : rate >= 60 ? 'amber' : 'red'}>{rate}%</Badge>
+                <Badge tone={rate >= 85 ? 'green' : rate >= 60 ? 'amber' : 'red'}>{item.target ? rate+"%" : "Chưa đặt"}</Badge>
               </li>
             )
           })}
@@ -402,7 +402,7 @@ export default function CrmModule({ role, notify }) {
             <Field label="Học phí (đồng)">{id => <input id={id} name="fee" required type="number" min="1" max="9999999999" />}</Field>
             <Field label="Lớp học">{id => <select id={id} name="classId" required defaultValue="">
               <option value="">Chọn lớp tại {dialog.lead.branch}</option>
-              {store.classes.filter(c=>c.branch===dialog.lead.branch).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+              {store.classes.filter(c=>c.branch===dialog.lead.branch).map(c=><option key={c.id} value={c.id} disabled={c.size>=c.capacity}>{c.name} ({c.size}/{c.capacity})</option>)}
             </select>}</Field>
             <button className="button primary" type="submit">Ghi danh và tạo hóa đơn</button>
           </form>

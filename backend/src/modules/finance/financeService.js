@@ -141,17 +141,17 @@ async function createInvoice({ contractId, amountPaid, paymentMethod, cashierId,
 async function getCurrentMonthRevenue() {
   const [rows] = await pool.execute(
     `SELECT
-       DATE_FORMAT(created_at, '%Y-%m') AS month,
+       DATE_FORMAT(DATE_ADD(COALESCE(paid_at,created_at), INTERVAL 7 HOUR), '%Y-%m') AS month,
        COALESCE(SUM(amount_paid), 0.00) AS totalRevenue
      FROM invoices
      WHERE status = 'paid'
-       AND DATE_FORMAT(created_at, '%Y-%m') = DATE_FORMAT(NOW(), '%Y-%m')
-     GROUP BY DATE_FORMAT(created_at, '%Y-%m')`,
+       AND DATE_FORMAT(DATE_ADD(COALESCE(paid_at,created_at), INTERVAL 7 HOUR), '%Y-%m') = DATE_FORMAT(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR), '%Y-%m')
+     GROUP BY DATE_FORMAT(DATE_ADD(COALESCE(paid_at,created_at), INTERVAL 7 HOUR), '%Y-%m')`,
   );
 
   if (rows.length === 0) {
     const [currentMonth] = await pool.execute(
-      `SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m') AS month`,
+      `SELECT DATE_FORMAT(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 HOUR), '%Y-%m') AS month`,
     );
 
     return {

@@ -22,7 +22,7 @@ async function dashboard(req,res) {
     const actor=actorFor(data,req.user.id);
     const next=command?run(data,actor,revision,req.body.action,req.body.args):data;
     if(command)await persist(conn,data,next,actor,revision,req.body.action);
-    const view=scope(next,actor);
+    const view=scope(command?await readData(conn,next):next,actor);
     await conn.commit();
     res.json({status:'success',data:{actor,state:view,revision:revision+Number(command)}});
   }catch(error){
@@ -55,6 +55,13 @@ router.patch('/users/:id',requireRole('admin'),async (req,res)=>{
       await conn.commit();
     }catch(e){await conn.rollback();throw e;}
     finally{conn.release();}
+  }else if(req.body.branch!==undefined){
+    const {BRANCHES}=await import('./domain.mjs');
+    ensure(BRANCHES.includes(req.body.branch),400);
+    const [result]=await pool.execute(`UPDATE users SET branch=?,token_version=token_version+1
+      WHERE id=? AND role IN ('manager','sales','assistant','tutor')
+      AND NOT EXISTS (SELECT 1 FROM classes WHERE teacher_id=? AND status='active')`,[req.body.branch,id,id]);
+    ensure(result.affectedRows===1,409,'Hãy bàn giao lớp đang dạy trước khi đổi cơ sở.');
   }else if(reset===true){
     temp='Hmt'+randomBytes(10).toString('hex')+'7';
     const [result]=await pool.execute('UPDATE users SET password_hash=?,must_change_password=1,token_version=token_version+1 WHERE id=?',[await bcrypt.hash(temp,10),id]);

@@ -1,3 +1,4 @@
+import { api } from '../api/client'
 import { useState } from 'react'
 import logoFull from '../assets/logo-full.png'
 import { changePassword, login, logout, registerParent } from './store'
@@ -108,10 +109,37 @@ function RegisterPane({ go }) {
 }
 
 function ForgotPane({ go }) {
+  const [values,bind]=useForm({email:'',code:'',newPassword:''})
+  const [sent,setSent]=useState(false)
+  const [busy,setBusy]=useState(false)
+  const [state,setState]=useState({})
+  const submit=async event=>{
+    event.preventDefault()
+    setBusy(true)
+    try{
+      if(sent){
+        await api('/auth/verify-otp',values)
+        go('login',{ok:true,text:'Đã đặt lại mật khẩu. Hãy đăng nhập lại.'})
+      }else{
+        await api('/auth/forgot',{email:values.email})
+        setSent(true)
+        setState({ok:true,text:'Nếu có tài khoản, bạn sẽ nhận mã qua email. Mã có hiệu lực 5 phút.'})
+      }
+    }catch(error){setState({text:error.message})}
+    finally{setBusy(false)}
+  }
   return (
     <section className="auth-pane">
       <h2>Khôi phục mật khẩu</h2>
-      <p className="auth-subtitle">Chức năng gửi OTP chưa được cấu hình. Hãy liên hệ Ban giám đốc để nhận mật khẩu tạm.</p>
+      <form onSubmit={submit}>
+        <Input {...bind('email')} type="email" label="Email" readOnly={sent} required/>
+        {sent && <>
+          <Input {...bind('code')} label="Mã xác nhận" autoComplete="one-time-code" pattern="[0-9]{6}" required/>
+          <Input {...bind('newPassword')} type="password" label="Mật khẩu mới" autoComplete="new-password" minLength={8} required/>
+        </>}
+        <Message state={state}/>
+        <button className="auth-submit" disabled={busy}>{sent?'Đặt lại mật khẩu':'Gửi mã xác nhận'}</button>
+      </form>
       <p className="auth-switch">Nhớ mật khẩu? <button className="auth-link" type="button" onClick={() => go('login')}>Quay lại đăng nhập</button></p>
     </section>
   )

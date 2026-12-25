@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { monthKey, useStore } from './store'
+import { setTarget, monthKey, useStore } from './store'
 import { classCount, debtTotal, groupBreakdown, inBranch, monthTotal, monthlyHistory, studentCount } from './selectors'
 import { exportCsv, formatMoney, percent } from './format'
 import { Badge, BarChart, BranchFilter, Donut, Kpi, LineChart, PageHead, Progress, branchScope, toast } from './ui'
@@ -11,10 +11,12 @@ export default function ReportsModule({ role }) {
   const history = monthlyHistory(store, scope)
   const branches = store.org.filter(item => inBranch(item, scope))
   const classes = store.classes.filter(item => inBranch(item, scope))
+  const reports = branches.reduce((n,r)=>n+r.reports,0)
+  const attendance = percent(branches.reduce((n,r)=>n+r.attended,0),reports)
   const columns = [
     ['Cơ sở', row => row.branch], ['Học viên', row => studentCount(store, row.branch)], ['Số lớp', row => classCount(store, row.branch)],
     [`Doanh thu ${monthKey()} (đ)`, row => monthTotal(store, row.branch, 'income')], ['Công nợ (đ)', row => debtTotal(store, row.branch)],
-    ['Chỉ tiêu tuyển sinh (%)', row => { const target = store.targets.find(item => item.branch === row.branch); return percent(target.actual, target.target) }],
+    ['Chỉ tiêu tuyển sinh (%)', row => { const target = store.targets.find(item => item.branch === row.branch); return target.target ? percent(target.actual, target.target) : "" }],
   ]
 
   return (
@@ -27,7 +29,7 @@ export default function ReportsModule({ role }) {
       <div className="kpi-grid">
         <Kpi label="Học viên đang theo học" value={studentCount(store, scope)} icon="fa-graduation-cap" note={`${history.at(-1).students - history[0].students >= 0 ? '+' : ''}${history.at(-1).students - history[0].students} học viên trong 6 tháng`} />
         <Kpi label="Tổng số lớp mở" value={classCount(store, scope)} icon="fa-chalkboard" note={`${branches.length} cơ sở`} />
-        <Kpi label="Tỷ lệ chuyên cần" value={store.quality.attendance} unit="%" icon="fa-user-check" note="Trung bình toàn hệ thống" />
+        <Kpi label="Tỷ lệ chuyên cần" value={attendance} unit="%" icon="fa-user-check" note={reports ? "Có mặt và đi muộn đều tính là tham dự" : "Chưa có điểm danh"} />
         <Kpi label={`Doanh thu tháng ${monthKey()}`} value={monthTotal(store, scope, 'income') / 1e6} unit="triệu" icon="fa-sack-dollar" format={value => value.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} note={`Công nợ: ${formatMoney(debtTotal(store, scope), { compact: true })}`} />
       </div>
 
@@ -38,7 +40,7 @@ export default function ReportsModule({ role }) {
         </article>
         <article className="card">
           <h2 className="card-title">Doanh thu và chi phí <span className="muted">Triệu đồng</span></h2>
-          <BarChart data={history} series={[['income', 'Doanh thu', '#ee6a25'], ['expense', 'Chi phí', '#94a3b8']]} format={value => Math.round(value / 1e6)} />
+          <BarChart data={history} series={[['income', 'Doanh thu', '#ee6a25'], ['expense', 'Chi phí', '#94a3b8']]} format={value => +(value / 1e6).toFixed(3)} />
         </article>
       </div>
 
@@ -59,7 +61,19 @@ export default function ReportsModule({ role }) {
                       <td>{classCount(store, row.branch)}</td>
                       <td>{formatMoney(monthTotal(store, row.branch, 'income'), { compact: true })}</td>
                       <td>{formatMoney(debtTotal(store, row.branch), { compact: true })}</td>
-                      <td><div className="hm-cell-progress"><Progress value={rate} tone={rate >= 85 ? 'green' : 'orange'} label={`Chỉ tiêu ${row.branch}`} /><span>{rate}%</span></div></td>
+                      <td>{target.target ? <div className="hm-cell-progress"><Progress value={rate} tone={rate >= 85 ? 'green' : 'orange'} label={`Chỉ tiêu ${row.branch}`} /><span>{rate}%</span></div> : 'Chưa đặt'}
+                        {role==='admin' && <details><summary>Đặt chỉ tiêu</summary>
+                          <form onSubmit={event=>{
+                            event.preventDefault()
+                            const fields=new FormData(event.currentTarget)
+                            setTarget(row.branch,Number(fields.get('count')),Number(fields.get('revenue')))
+                          }}>
+                            <label>Ghi danh <input name="count" type="number" min="0" required defaultValue={target.target||0}/></label>
+                            <label>Doanh thu tháng (đ) <input name="revenue" type="number" min="0" required defaultValue={target.revenue||0}/></label>
+                            <button className="button small" type="submit">Lưu chỉ tiêu</button>
+                          </form>
+                        </details>}
+                      </td>
                     </tr>
                   )
                 })}

@@ -101,9 +101,14 @@ function Accounts({ accounts, me, students }) {
                       </select>
                     </label>
                   </td>
-                  <td>{item.branch || 'Toàn hệ thống'}</td>
+                  <td>{self || ['admin','parent','student'].includes(item.role)
+                    ? (item.role==='admin'?'Toàn hệ thống':item.branch||'Chưa gán')
+                    : <select aria-label={'Cơ sở của '+item.name} value={item.branch||''} onChange={event=>patchAccountByAdmin(item.username,{branch:event.target.value})}>
+                        <option value="" disabled>Chưa gán</option>
+                        {BRANCHES.map(b=><option key={b}>{b}</option>)}
+                      </select>}</td>
                   <td><Badge tone={tone}>{label}</Badge>{item.mustChange && <Badge tone="blue">Chưa đổi mật khẩu tạm</Badge>}</td>
-                  <td>{item.lastLogin ? `${formatDate(item.lastLogin)} ${formatTime(item.lastLogin)}` : 'Chưa đăng nhập'}</td>
+                  <td>{item.lastLogin ? `${formatDate(item.lastLogin)} ${formatTime(item.lastLogin)}` : 'Chưa có ghi nhận'}</td>
                   <td className="hm-row-actions">
                     {item.role === 'parent' && item.status !== 'locked' && (
                       <button type="button" className="button small" onClick={() => setDialog({type:'link', item})}>Liên kết học viên</button>

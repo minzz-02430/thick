@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {run,scope} from '../src/crm/access.mjs'
+import {BRANCHES,monthKey} from '../src/crm/domain.mjs'
+import {buildHistory, readData} from '../src/crm/data.js'
+
+const [branch,other]=BRANCHES
+const admin={role:'admin',username:'admin',name:'Admin'}
+async function fixture(){
+  const data=await readData({query:async()=>[[]]}, {})
+  data.accounts=[admin]
+  data.classes=['A','B'].map(id=>({id,name:id,branch,size:0,capacity:2,teacher:'GV'}))
+  return data
+}
+const student={name:'An',classId:'A',branch,parentName:'PH',phone:''}
+const conflict=error=>error.statusCode===409
+
+test('TC-01/02: posted receipts immutable, payments require a class',async()=>{
+  const d=await fixture()
+  d.transactions=[{id:'PT',branch,invoiceId:'HD',amount:1200000}]
+  d.students=[{id:'S',branch,status:'Đang học'}]
+  assert.throws(()=>run(d,admin,1,'updateTransaction',['PT',{branch,amount:850000}]),conflict)
+  assert.throws(()=>run(d,admin,1,'removeTransaction',['PT']),conflict)
+  assert.throws(()=>run(d,admin,1,'addTransaction',[{branch,type:'income',amount:350000,studentId:'S'}]),conflict)
+})
+test('ĐT-01/03: distinct roster IDs, no draft or namesake disclosure',async()=>{
+  let d=await fixture()
+  for(const rev of [1,2])d=run(d,admin,rev,'addStudent',[student])
+  const [lesson]=d.lessons
+  assert.equal(lesson.students.length,2)
+  const parent={username:'ph',role:'parent',branch}
+  d.students[0].parent='ph'
+  assert.deepEqual(scope(d,parent).lessons,[])
+  const rows=lesson.students.map((s,i)=>({...s,status:'late',score:String(8+i)}))
+  assert.throws(()=>run(d,admin,3,'saveLesson',[lesson.id,[rows[0],rows[0]],true]))
+  d=run(d,admin,3,'saveLesson',[lesson.id,rows,true])
+  const visible=scope(d,parent).lessons[0].students
+  assert.equal(visible.length,1)
+  assert.equal(visible[0].studentId,d.students[0].id)
+  assert.equal(visible[0].status,'late')
+  assert.equal(visible[0].score,'9')
+})
+test('ĐT-04: adding, transferring, reactivation and conversion respect capacity',async()=>{
+  let d=await fixture()
+  for(const rev of [1,2])d=run(d,admin,rev,'addStudent',[student])
+  d=run(d,admin,3,'addStudent',[{...student,classId:'B'}])
+  d=run(d,admin,4,'addStudent',[{...student,status:'Bảo lưu'}])
+  d.leads=[{id:'L',stage:'new',student:'An',value:1,branch}]
+  for(const [action,args] of [['addStudent',[student]],['assignStudentClass',[d.students[1].id,'A']],
+    ['setStudentStatus',[d.students[0].id,'Đang học']],['moveLead',['L','enrolled','A']]])
+    assert.throws(()=>run(d,admin,5,action,args),conflict)
+})
+test('ĐT-05: reject overlapping teacher or room but accept adjacent periods',async()=>{
+  const slot={classId:'A',day:1,start:'14:00',end:'15:00',room:'P.202',branch}
+  const d=run(await fixture(),admin,1,'saveSession',[slot])
+  const save=values=>run(d,admin,2,'saveSession',[{...slot,classId:'B',...values}])
+  assert.throws(()=>save({teacher:'fake',room:'P.203'}),conflict)
+  d.classes[1].teacher='GV2'
+  assert.throws(()=>save({room:' p.202 '}),conflict)
+  assert.equal(save({start:'15:00',end:'16:00'}).sessions.length,2)
+})
+test('BC-01: Vietnam month boundary, historical branch and scoped attendance',async()=>{
+  const d=await fixture()
+  const now=Date.parse('2026-12-31T17:30:00Z')
+  d.students=[{branch,status:'Đang học',createdAt:now-86400000,changes:[{at:now,branch:other,status:'Đang học'}]}]
+  d.transactions=[{at:now,branch,type:'income',amount:350000},{at:now-86400000,branch:other,type:'expense',amount:175000}]
+  d.history=buildHistory(d,BRANCHES,monthKey,now)
+  assert.equal(d.history[4].branches[1].students,1)
+  Object.assign(d.org[0],{reports:4,attended:3})
+  Object.assign(d.org[1],{reports:5,attended:0})
+  const view=scope(d,{role:'manager',branch,username:'m'})
+  assert.equal(view.history.length,6)
+  assert.equal(view.history[5].label,'01/2027')
+  assert.deepEqual(view.history[5].branches,[{branch,students:1,income:350000,expense:0}])
+  assert.equal(view.quality.attendance,75)
+})

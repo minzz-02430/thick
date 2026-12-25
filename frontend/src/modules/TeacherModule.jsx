@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DAYS, ROOMS, addProposal, findConflicts, freeRooms, lessonSla, useStore } from './store'
+import { DAYS, ROOMS, startLesson, addProposal, findConflicts, freeRooms, lessonSla, useStore } from './store'
 import { formatDate, percent } from './format'
 import { LessonForm, SlaBoard } from './EducationModule'
 import { Badge, Empty, Field, Kpi, Modal, PageHead, Progress, navigate, toast } from './ui'
@@ -40,10 +40,7 @@ function Home({ actor, classes, lessons, sessions, proposals, onOpen }) {
 
 function Classes({ classes, sessions, lessons, students, onOpen }) {
   const [roster, setRoster] = useState(null)
-  const namesOf = klass => [...new Set([
-    ...students.filter(item => item.classId === klass.id).map(item => item.name),
-    ...lessons.filter(item => item.classId === klass.id).flatMap(item => item.students.map(entry => entry.name)),
-  ])]
+  const rosterOf = klass => students.filter(s=>s.classId===klass.id && s.status==='Đang học')
   if (!classes.length) return <article className="card"><Empty icon="fa-chalkboard">Bạn chưa được phân công lớp nào.</Empty></article>
   return (
     <>
@@ -61,18 +58,17 @@ function Classes({ classes, sessions, lessons, students, onOpen }) {
               {!single && <div className="hm-cell-progress"><Progress value={percent(klass.size, klass.capacity)} label={`Sĩ số ${klass.name}`} /><span>{klass.size}/{klass.capacity} học sinh</span></div>}
               <footer>
                 <button type="button" className="button small" onClick={() => setRoster(klass)}><i className="fa-solid fa-users" aria-hidden="true"></i>Học sinh</button>
-                <button type="button" className="button small primary" disabled={!next} onClick={() => onOpen(next)}><i className="fa-solid fa-clipboard-check" aria-hidden="true"></i>{next ? 'Điểm danh' : 'Đã điểm danh hết'}</button>
+                <button type="button" className="button small primary" disabled={!klass.size} onClick={() => next ? onOpen(next) : startLesson(klass.id)}><i className="fa-solid fa-clipboard-check" aria-hidden="true"></i>{next ? 'Điểm danh' : 'Tạo buổi mới'}</button>
               </footer>
             </article>
           )
         })}
       </div>
       {roster && (
-        <Modal title={`Học sinh lớp ${roster.name}`} description={`${namesOf(roster).length} học sinh có trong sổ điểm danh`} onClose={() => setRoster(null)}>
+        <Modal title={`Học sinh lớp ${roster.name}`} description={`${rosterOf(roster).length} học sinh có trong sổ điểm danh`} onClose={() => setRoster(null)}>
           <ul className="hm-mini-list">
-            {namesOf(roster).map(name => {
-              const record = students.find(item => item.name === name)
-              return <li key={name}><strong>{name}</strong><span><small>{record ? `${record.id} · PH ${record.parentName}` : 'Chưa có hồ sơ chi tiết'}</small></span>{record?.parent && <Badge tone="green" icon="fa-link">Phụ huynh có tài khoản</Badge>}</li>
+            {rosterOf(roster).map(record => {
+              return <li key={record.id}><strong>{record.name}</strong><span><small>{record ? `${record.id} · PH ${record.parentName}` : 'Chưa có hồ sơ chi tiết'}</small></span>{record?.parent && <Badge tone="green" icon="fa-link">Phụ huynh có tài khoản</Badge>}</li>
             })}
           </ul>
         </Modal>

@@ -1,17 +1,17 @@
 
 // Only explicitly listed non-secret columns can enter the dashboard model.
 const fields = {
-  "users": "id role username email name phone branch status must_change_password",
-  "students": "id name grade branch date_of_birth",
+  "users": "id role username email name phone branch status must_change_password last_login_at",
+  "students": "id name grade branch date_of_birth created_at",
   "parent_student": "student_id parent_id",
   "classes": "id name teacher_id status",
   "schedules": "id class_id day_of_week start_time end_time location status",
   "enrollments": "id student_id class_id status",
-  "attendance_reports": "id enrollment_id lesson_date attendance_status note",
-  "grades": "id enrollment_id score feedback",
+  "attendance_reports": "id enrollment_id lesson_date attendance_status note crm_lesson schedule_id",
+  "grades": "id enrollment_id score feedback attendance_id recorded_at",
   "leads": "id fullname phone email status branch assigned_to created_at",
   "contracts": "id student_id class_id",
-  "invoices": "id invoice_number contract_id status amount_paid created_at",
+  "invoices": "id invoice_number contract_id status amount_paid created_at paid_at",
   "tasks": "id title description due_date priority status assigned_to assigned_by",
   "customer_requests": "id user_id description type status created_at",
   "support_tickets": "id parent_id subject description status created_at",
@@ -25,7 +25,7 @@ const query = Object.entries(fields).map(([table, cols]) => {
   const pairs = cols.split(' ').map(key => "'" + key + "', `" + key + "`").join(', ');
   return "SELECT '" + table + "' AS entity, JSON_OBJECT(" + pairs + ") AS record FROM `" + table + "`";
 }).join(' UNION ALL ');
-const ms = value => value ? new Date(String(value).replace(' ', 'T')).getTime() : null;
+const ms = value => value ? new Date(String(value).replace(' ', 'T')+'Z').getTime() : null;
 const uid = (prefix, id) => prefix + '-' + String(id).padStart(4, '0');
 const roleOf = role => role === 'tutor' ? 'teacher' : role;
 const group = grade => Number(String(grade).match(/\d+/)?.[0] || 1) <= 5 ? 0 : Number(String(grade).match(/\d+/)?.[0]) <= 9 ? 1 : 2;
@@ -62,7 +62,7 @@ async function readData(conn, extra) {
   for (const list of Object.values(db)) list.sort((a,b) => a.id - b.id);
   const accounts = db.users.map(u => ({
     dbId:u.id, username:u.username || u.email, name:u.name, email:u.email, phone:u.phone || '',
-    role:roleOf(u.role), status:u.status, mustChange:!!u.must_change_password, lastLogin:null,
+    role:roleOf(u.role), status:u.status, mustChange:!!u.must_change_password, lastLogin:ms(u.last_login_at),
     // The supplied demo seed has NULL branches. Do not grant unassigned staff global access.
     branch:u.branch || (u.role !== 'admin' && u.username?.startsWith('demo.') ? firstBranch : null)
   }));
@@ -84,7 +84,7 @@ async function readData(conn, extra) {
     return {status:'Đang học',...old,id:old.id || uid('HV-2026',row.id),dbId:row.id,name:row.name,
       grade:row.grade || '',branch:row.branch || firstBranch,parent:par?.username || null,
       parents:parents.map(p=>p.username), parentName:par?.name || old.parentName || '',phone:par?.phone || old.phone || '',
-      birth:old.birth || row.date_of_birth?.split('-').reverse().join('/') || '—'};
+      createdAt:ms(row.created_at),birth:row.date_of_birth?.split('-').reverse().join('/') || old.birth || '—'};
   });
   const student = id => people.find(s=>s.dbId===id);
   const classes = merge('classes',db.classes.filter(c=>c.status!=='cancelled'),(row,old)=>{
@@ -96,6 +96,8 @@ async function readData(conn, extra) {
   const klass = id => classes.find(c=>c.dbId===id);
   for (const s of people) {
     const e = db.enrollments.find(e=>e.student_id === s.dbId && e.status==='active');
+    s.previousGrades=db.grades.filter(g=>g.attendance_id==null && db.enrollments.some(e=>e.id===g.enrollment_id && e.student_id===s.dbId))
+      .map(g=>({id:g.id,score:g.score,at:ms(g.recorded_at),feedback:g.feedback}));
     s.classId = klass(e?.class_id)?.id || (s.status==='Đang học'?null:s.classId) || null;
   }
   for (const c of classes) c.size=people.filter(s=>s.classId===c.id && s.status==='Đang học').length;
@@ -104,18 +106,28 @@ async function readData(conn, extra) {
     return c && {...old,dbId:r.id,id:old.id||uid('S',r.id),classId:c.id,day:days.indexOf(r.day_of_week),start:r.start_time.slice(0,5),
       end:r.end_time.slice(0,5),room:r.location||'',teacher:old.teacher||c.teacher,branch:c.branch};
   });
-  state.lessons = [...(extra.lessons || [])];
+  // Read scheduled reports independently of the CRM drafts. Never guess which
+  // lesson an older grade with no attendance link belongs to.
+  state.lessons = (extra.lessons || []).filter(l=>!l.legacy);
+  const legacy=new Map();
+  for(const r of db.attendance_reports){
+    if(r.crm_lesson)continue;
+    const e=db.enrollments.find(e=>e.id===r.enrollment_id);
+    const c=klass(e?.class_id), s=student(e?.student_id);
+    if(!c || !s)continue;
+    const id='LT-'+c.id+'-'+(r.schedule_id||0)+'-'+r.lesson_date;
+    if(!legacy.has(id))legacy.set(id,{id,legacy:true,classId:c.id,teacher:c.teacher,topic:'Điểm danh '+r.lesson_date,
+      date:r.lesson_date,done:true,endedHoursAgo:0,students:[]});
+    const g=db.grades.find(g=>g.attendance_id===r.id);
+    legacy.get(id).students.push({studentId:s.id,name:s.name,status:r.attendance_status,score:String(g?.score??''),comment:r.note||''});
+  }
   for (const c of classes) {
     if(state.lessons.some(l=>l.classId===c.id))continue;
-    const students=people.filter(s=>s.classId===c.id).map(s=>{
-      const e=db.enrollments.find(e=>e.student_id===s.dbId && e.class_id===c.dbId && e.status==='active');
-      const a=db.attendance_reports.findLast(a=>a.enrollment_id===e?.id);
-      const g=db.grades.findLast(g=>g.enrollment_id===e?.id);
-      return {studentId:s.id,name:s.name,status:a?.attendance_status||'present',score:String(g?.score??''),comment:g?.feedback||a?.note||'',recorded:!!(a||g)};
-    });
-    state.lessons.push({id:'B-'+c.id, classId:c.id,topic:'Kết quả gần nhất',teacher:c.teacher,endedHoursAgo:0,
-      done:students.some(s=>s.recorded),students});
+    const students=people.filter(s=>s.classId===c.id && s.status==='Đang học')
+      .map(s=>({studentId:s.id,name:s.name,status:'present',score:'',comment:''}));
+    state.lessons.push({id:'B-'+c.id, classId:c.id,topic:'Buổi học mới',teacher:c.teacher,endedHoursAgo:0,done:false,students});
   }
+  state.lessons.push(...legacy.values());
   const stages={new:'new', consulting:'contacted', converted:'enrolled',cancelled:'lost'};
   merge('leads',db.leads,(r,old)=>({
     grade:'',student:'',course:'',channel:'',value:0,...old,id:old.id||uid('L',r.id),dbId:r.id,
@@ -129,7 +141,7 @@ async function readData(conn, extra) {
     const amount=Number(r.amount_paid),at=ms(r.created_at);
     return {month:monthKey(at),dueDate:at+7*86400000,...old,dbId:r.id,id:old.id||r.invoice_number,studentId:s.id,student:s.name,
       parent:s.parentName,parentUser:s.parent,branch:s.branch,classLabel:klass(contract.class_id)?.name || '',
-      sessions:1,unitPrice:amount,deduction:0,extra:0,status:r.status,paidAt:r.status==='paid'?(old.paidAt||at):null};
+      sessions:1,unitPrice:amount,deduction:0,extra:0,status:r.status,paidAt:r.status==='paid'?(ms(r.paid_at)||old.paidAt||at):null};
   });
   for(const i of state.invoices.filter(i=>i.status==='paid')){
     if(!state.transactions.some(t=>t.invoiceId===i.id))state.transactions.push({
@@ -156,16 +168,46 @@ async function readData(conn, extra) {
   merge('notifications',db.notifications,(r,old)=>({...old,id:old.id||uid('TB',r.id),dbId:r.id,
     toUser:user(r.user_id)?.username,type:r.type,title:r.title,body:r.body,read:!!r.is_read,at:ms(r.created_at)}));
   state.auditLog=[...db.audit_log.slice(-200).reverse().map(a=>({at:ms(a.created_at),who:user(a.user_id)?.name,role:user(a.user_id)?.role,action:a.action}))];
+  if(state.staff)state.staff=state.staff.map(member=>{
+    const linked=accounts.find(a=>uid('NS',a.dbId)===member.id);
+    return linked ? {...member,branch:linked.branch} : member;
+  });
   if(!state.staff)state.staff=accounts.filter(a=>['teacher','manager','assistant','sales'].includes(a.role)).map(a=>({
     id:uid('NS',a.dbId),name:a.name,role:ROLE_LABELS[a.role],branch:a.branch,phone:a.phone,contract:'',joined:'',status:'Đang làm việc',
     checkIn:'—',sessions:0,kpi:0,salary:0,payroll:'Chưa thiết lập'}));
   state.org=BRANCHES.map(branch=>({branch,classes:classes.filter(c=>c.branch===branch).length,
     groups:GRADE_GROUPS.map((_,i)=>people.filter(s=>s.branch===branch&&s.status==='Đang học'&&group(s.grade)===i).length)}));
-  state.targets=BRANCHES.map(branch=>({branch,target:0,actual:state.leads.filter(l=>l.branch===branch&&l.stage==='enrolled').length}));
-  state.history=[];
-  const reports=db.attendance_reports;
-  state.quality={attendance:reports.length?Math.round(100*reports.filter(r=>r.attendance_status==='present').length/reports.length):0,
-    retention:people.length?Math.round(100*people.filter(s=>s.classId).length/people.length):0,target:0};
+  state.targets=BRANCHES.map(branch=>({branch,target:null,revenue:null,...state.goals?.[branch],
+    actual:state.leads.filter(l=>l.branch===branch&&l.stage==='enrolled').length}));
+  const enrollmentBranch=new Map(db.enrollments.map(e=>[e.id,klass(e.class_id)?.branch]));
+  for(const row of state.org){
+    const reports=db.attendance_reports.filter(r=>enrollmentBranch.get(r.enrollment_id)===row.branch);
+    row.reports=reports.length;
+    row.attended=reports.filter(r=>['present','late'].includes(r.attendance_status)).length;
+  }
+  state.quality={};
+  state.history=buildHistory(state,BRANCHES,monthKey);
   return state;
 }
-module.exports={ readData, days };
+function buildHistory(state,branches,monthKey,now=Date.now()){
+  const offset=7*3600000;
+  const local=new Date(now+offset);
+  return Array.from({length:6},(_,index)=>{
+    const end=Date.UTC(local.getUTCFullYear(),local.getUTCMonth()+index-4,1)-offset;
+    const label=monthKey(end-1);
+    const rows=branches.map(branch=>({branch,students:0,income:0,expense:0}));
+    for(const s of state.students){
+      if(s.createdAt>=end)continue;
+      const snapshot=s.changes?.find(change=>change.at>=end) || s;
+      const row=rows.find(r=>r.branch===snapshot.branch);
+      if(row && snapshot.status==='Đang học')row.students++;
+    }
+    for(const t of state.transactions){
+      if(monthKey(t.at)!==label)continue;
+      const row=rows.find(r=>r.branch===t.branch);
+      if(row && ['income','expense'].includes(t.type))row[t.type]+=Number(t.amount);
+    }
+    return {label,branches:rows};
+  });
+}
+module.exports={ readData, days, buildHistory };

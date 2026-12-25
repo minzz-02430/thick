@@ -6,7 +6,7 @@ import { StudentForm } from './forms'
 import { Badge, BarChart, BranchFilter, Donut, Empty, Kpi, PageHead, Progress, Select, branchScope, navigate, toast } from './ui'
 
 const compact = value => formatMoney(value, { compact: true })
-const millions = value => Math.round(value / 1e6)
+const millions = value => +(value / 1e6).toFixed(3)
 
 export default function DashboardModule({ role }) {
   const store = useStore()
@@ -24,7 +24,7 @@ export default function DashboardModule({ role }) {
   const history = monthlyHistory(store, scope)
   const previous = history.at(-2) || {income:0,students:0}
   const growth = previous.students ? ((students - previous.students) / previous.students) * 100 : 0
-  const target = Math.round(store.quality.target * (students / Math.max(studentCount(store, 'all'),1))) * 1e6
+  const target = store.targets.filter(t=>inBranch(t,scope)).reduce((sum,t)=>sum+(t.revenue||0),0)
   const today = (new Date().getDay() + 6) % 7
   const upcoming = store.sessions.filter(item => inBranch(item, scope) && item.day === today).sort((a, b) => a.start.localeCompare(b.start))
   const className = id => store.classes.find(item => item.id === id)?.name || id
@@ -62,11 +62,11 @@ export default function DashboardModule({ role }) {
         <article className="card">
           <h2 className="card-title">Thu và chi 6 tháng gần nhất <span className="muted">Đơn vị: triệu đồng</span></h2>
           <BarChart data={history} series={[['income', 'Thu', '#ee6a25'], ['expense', 'Chi', '#f7c9ac']]} format={millions} />
-          <div className="hm-goal">
+          {target ? <div className="hm-goal">
             <span>Đã thu {compact(income)} / mục tiêu {compact(target)}</span>
             <Progress value={percent(income, target)} tone={income >= target ? 'green' : 'orange'} label="Tiến độ doanh thu so với mục tiêu tháng" />
             <strong>{percent(income, target)}%</strong>
-          </div>
+          </div> : <p>Chưa đặt chỉ tiêu doanh thu tháng.</p>}
         </article>
         <article className="card hm-stretch">
           <h2 className="card-title">Cơ cấu học viên <span className="muted">Theo khối lớp</span></h2>

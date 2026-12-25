@@ -153,9 +153,9 @@ function Schedule({ kids: children, store }) {
 
 function Results({ kids: children, store }) {
   return children.map(child => {
-    const rows = store.lessons.filter(lesson => lesson.done).flatMap(lesson => lesson.students.filter(item => item.name === child.name).map(item => ({ lesson, item })))
+    const rows = store.lessons.filter(lesson => lesson.done).flatMap(lesson => lesson.students.filter(item => item.studentId === child.id).map(item => ({ lesson, item })))
     const attended = rows.filter(row => row.item.status !== 'absent').length
-    const scores = rows.map(row => Number(row.item.score)).filter(Boolean)
+    const scores = rows.filter(row=>row.item.score!=='' && row.item.score!=null).map(row=>Number(row.item.score)).filter(Number.isFinite)
     const average = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length : 0
     return (
       <article key={child.id} className="card hm-panel">
@@ -164,9 +164,13 @@ function Results({ kids: children, store }) {
           <div className="hm-result-stats">
             <span>Chuyên cần <strong>{percent(attended, rows.length)}%</strong></span>
             <Progress value={percent(attended, rows.length)} tone="green" label={`Chuyên cần của ${child.name}`} />
-            <span>Điểm trung bình <strong>{average ? average.toFixed(1) : '—'}</strong></span>
+            <span>Điểm trung bình <strong>{scores.length ? average.toFixed(1) : '—'}</strong></span>
           </div>
         </div>
+        {child.previousGrades?.length>0 && <details>
+          <summary>Điểm cũ chưa gắn buổi học · không tính vào trung bình</summary>
+          {child.previousGrades.map(g=><p key={g.id}>{formatDate(g.at)} · {g.score} điểm · {g.feedback}</p>)}
+        </details>}
         {!rows.length && <Empty icon="fa-comment-dots">Chưa có nhận xét nào. Giáo viên gửi nhận xét trong 24 giờ sau mỗi buổi học.</Empty>}
         {rows.length > 0 && (
           <div className="table-wrap">

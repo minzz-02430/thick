@@ -27,8 +27,17 @@ async function persist(conn, before, after, actor, revision, action) {
   }
   for(const s of modified('students')){
     const prior=old('students',s);
-    if(!prior)s.dbId=(await sql('INSERT INTO students(name,grade,branch) VALUES(?,?,?)',[s.name,s.grade||null,s.branch])).insertId;
-    else await sql('UPDATE students SET grade=?,branch=? WHERE id=?',[s.grade||null,s.branch,s.dbId]);
+    const birth=s.birth && s.birth!=='—'?s.birth.split('/').reverse().join('-'):null;
+    if(birth)ensure(/^\d{4}-\d{2}-\d{2}$/.test(birth) && Number.isFinite(Date.parse(birth)) &&
+      new Date(birth).toISOString().slice(0,10)===birth && birth<=new Date(Date.now()+25200000).toISOString().slice(0,10),400,'Ngày sinh không hợp lệ.');
+    const fields=[s.grade||null,s.branch,birth];
+    if(!prior)s.dbId=(await sql('INSERT INTO students(name,grade,branch,date_of_birth) VALUES(?,?,?,?)',[s.name,...fields])).insertId;
+    else {
+      await sql('UPDATE students SET grade=?,branch=?,date_of_birth=? WHERE id=?',[...fields,s.dbId]);
+      if(prior.status!==s.status || prior.branch!==s.branch){
+        s.changes=[...(prior.changes||[]),{at:Date.now(),branch:prior.branch,status:prior.status}];
+      }
+    }
     if(!prior||prior.classId!==s.classId||prior.status!==s.status){
       if(prior?.classId)await sql("UPDATE enrollments SET status='withdrawn' WHERE student_id=? AND class_id=?",[s.dbId,klass(prior.classId).dbId]);
       if(s.classId && s.status==='Đang học')await sql("INSERT INTO enrollments(student_id,class_id,status) VALUES(?,?,'active') ON DUPLICATE KEY UPDATE status='active'",[s.dbId,klass(s.classId).dbId]);
@@ -48,30 +57,33 @@ async function persist(conn, before, after, actor, revision, action) {
   if(action==='saveLesson')for(const l of modified('lessons')){
     if(!l.done)continue;
     for(const item of l.students){
-      const s=after.students.find(s=>s.classId===l.classId&&(item.studentId?s.id===item.studentId:s.name===item.name));
-      if(!s)continue;
-      const [e]=await sql("SELECT id FROM enrollments WHERE student_id=? AND class_id=? AND status='active' LIMIT 1",[s.dbId,klass(l.classId).dbId]);
-      if(!e)continue;
-      item.studentId=s.id;
-      const status=item.status==='present'?'present':'absent';
-      const [a]=await sql('SELECT id FROM attendance_reports WHERE enrollment_id=? AND schedule_id IS NULL AND lesson_date=CURRENT_DATE LIMIT 1',[e.id]);
-      if(a)await sql('UPDATE attendance_reports SET attendance_status=?,note=?,reported_by=? WHERE id=?',[status,item.comment,actor.dbId,a.id]);
-      else await sql('INSERT INTO attendance_reports(enrollment_id,lesson_date,attendance_status,note,reported_by) VALUES(?,CURRENT_DATE,?,?,?)',[e.id,status,item.comment,actor.dbId]);
-      if(item.score!=='')await sql('INSERT INTO grades(enrollment_id,score,feedback,recorded_by) VALUES(?,?,?,?)',[e.id,Number(item.score),item.comment,actor.dbId]);
+      const s=student(item.studentId);
+      ensure(s,409,'Không tìm thấy học viên.');
+      const [e]=await sql('SELECT id FROM enrollments WHERE student_id=? AND class_id=? LIMIT 1',[s.dbId,klass(l.classId).dbId]);
+      ensure(e,409,'Không tìm thấy ghi danh của học viên.');
+      await sql(`INSERT INTO attendance_reports(enrollment_id,crm_lesson,lesson_date,attendance_status,note,reported_by)
+        VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE attendance_status=VALUES(attendance_status),note=VALUES(note),reported_by=VALUES(reported_by)`,
+        [e.id,l.id,l.date,item.status,item.comment,actor.dbId]);
+      const [report]=await sql('SELECT id FROM attendance_reports WHERE enrollment_id=? AND crm_lesson=?',[e.id,l.id]);
+      if(item.score==='')await sql('DELETE FROM grades WHERE attendance_id=? AND enrollment_id=?',[report.id,e.id]);
+      else await sql(`INSERT INTO grades(attendance_id,enrollment_id,score,feedback,recorded_by)
+        VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE score=VALUES(score),feedback=VALUES(feedback),recorded_by=VALUES(recorded_by),recorded_at=UTC_TIMESTAMP()`,
+        [report.id,e.id,Number(item.score),item.comment,actor.dbId]);
     }
   }
   for(const i of modified('invoices')){
     const prior=old('invoices',i);
     const s=student(i.studentId);
     const amount=i.sessions*i.unitPrice-i.deduction+i.extra;
-    if(!prior && s?.classId){
+    ensure(prior ? prior.dbId : s?.classId,409,'Hóa đơn thiếu liên kết hợp đồng hoặc lớp.');
+    if(!prior){
       const contract=await sql("INSERT INTO contracts(student_id,class_id,contract_code,total_amount) VALUES(?,?,?,?)",
         [s.dbId,klass(s.classId).dbId,'CRM-'+randomUUID(),amount]);
       i.dbId=(await sql("INSERT INTO invoices(contract_id,invoice_number,amount_paid,payment_method,status) VALUES(?,?,?,'bank_transfer','pending')",
         [contract.insertId,i.id,amount])).insertId;
     } else if(prior?.dbId && i.status!==prior.status){
-      const result=await sql("UPDATE invoices SET status=?,cashier_id=IF(?='paid',?,cashier_id) WHERE id=? AND status=?",
-        [i.status,i.status,actor.dbId,prior.dbId,prior.status]);
+      const result=await sql("UPDATE invoices SET status=?,paid_at=IF(?='paid',UTC_TIMESTAMP(),paid_at),cashier_id=IF(?='paid',?,cashier_id) WHERE id=? AND status=?",
+        [i.status,i.status,i.status,actor.dbId,prior.dbId,prior.status]);
       ensure(result.affectedRows===1,409);
       if(i.status==='paid'){
         const receipt=after.transactions.find(t=>t.invoiceId===i.id);
@@ -110,6 +122,8 @@ async function persist(conn, before, after, actor, revision, action) {
   }
   if(after.auditLog!==before.auditLog)await sql('INSERT INTO audit_log(user_id,action) VALUES(?,?)',[actor.dbId,after.auditLog[0].action.slice(0,250)]);
   const {accounts,org,targets,quality,history,auditLog,faqs,...extra}=after;
+  extra.students=extra.students.map(({previousGrades,...s})=>s);
+  extra.lessons=extra.lessons.filter(l=>!l.legacy);
   const saved=await sql('UPDATE crm_workspace SET revision=revision+1,extra=? WHERE id=1 AND revision=?',[JSON.stringify(extra),revision]);
   ensure(saved.affectedRows===1,409);
 }

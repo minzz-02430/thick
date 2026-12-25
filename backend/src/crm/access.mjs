@@ -16,7 +16,16 @@ function scope(data, actor) {
   for(const key of ['leads','activities','targets','tickets','renewals','org','classes','students','sessions','invoices','transactions','staff','shifts','proposals','classProposals']) {
     view[key]=data[key].filter(owns);
   }
-  if(!admin) {view.auditLog=[];view.history=[];}
+  if(!admin) {view.auditLog=[];delete view.goals;}
+  view.history=operations?data.history.map(month=>({...month,branches:month.branches.filter(owns)})):[];
+  if(operations) {
+    const rows=view.org;
+    const total=rows.reduce((n,r)=>n+r.reports,0);
+    const attended=rows.reduce((n,r)=>n+r.attended,0);
+    const active=view.students.filter(s=>s.status==='Đang học' && s.classId).length;
+    view.quality={attendance:total?Math.round(100*attended/total):0,
+      retention:view.students.length?Math.round(100*active/view.students.length):0};
+  }
   if(!operations) {
     for(const key of ['invoices','transactions','staff','shifts','classProposals'])view[key]=[];
     view.settings={...data.settings,bank:parent?data.settings.bank:{}};
@@ -37,9 +46,9 @@ function scope(data, actor) {
   const classes=new Set(view.classes.map(c=>c.id));
   view.sessions=data.sessions.filter(s=>classes.has(s.classId));
   view.proposals=view.proposals.filter(p=>operations||p.teacherUser===username);
-  view.lessons=role==='sales'?[]:data.lessons.filter(l=>classes.has(l.classId)).map(l=>parent?
-    {...l,students:l.students.filter(row=>view.students.some(s=>s.classId===l.classId && (row.studentId?row.studentId===s.id:s.name===row.name)))}:l);
-  view.students=view.students.map(({parents,...s})=>s);
+  view.lessons=role==='sales'?[]:data.lessons.filter(l=>parent ? l.done : classes.has(l.classId)).map(l=>parent?
+    {...l,students:l.students.filter(row=>view.students.some(s=>row.studentId===s.id))}:l).filter(l=>!parent || l.students.length);
+  view.students=view.students.map(({parents,previousGrades,...s})=>parent || admin ? {...s,previousGrades} : s);
   const model=createModel(data,actor,0);
   view.notifications=model.notesFor();
   view.threads=model.threadsFor();
@@ -50,7 +59,7 @@ function scope(data, actor) {
     view.accounts=data.accounts.filter(a=>contacts.has(a.username)||a.username===username)
       .map(({username,name,branch,role,status})=>({username,name,branch,role,status}));
   }
-  if(!admin) {
+  if(!operations) {
     const enrolled=view.students.filter(s=>s.classId).length;
     view.quality={attendance:0,retention:view.students.length?Math.round(100*enrolled/view.students.length):0,target:0};
   }
@@ -74,6 +83,8 @@ function run(data,actor,revision,action,args) {
     if(obj.classId)ensure(visible('classes',obj.classId));
     if(obj.studentId)ensure(visible('students',obj.studentId));
   }
+  if(action==='addStudent')ensure(a?.name?.trim() && (a.classId || BRANCHES.includes(a.branch)),400);
+  if(['addClass','proposeClass'].includes(action))ensure(a?.name?.trim() && BRANCHES.includes(a.branch) && Number.isSafeInteger(+a.capacity) && +a.capacity>0,400);
   if(action==='addLead')ensure(typeof a.parent==='string' && a.parent.trim() && typeof a.phone==='string' && a.phone.trim(),400);
   if(action==='moveLead')ensure(STAGES.some(s=>s.id===b) && (!c || view.classes.some(k=>k.id===c && k.branch===view.leads.find(l=>l.id===a)?.branch)),400);
   if(action==='addLead')ensure(!view.leads.some(l=>l.phone.replace(/\D/g,'')===a.phone.replace(/\D/g,'')),409,'Số điện thoại này đã có trong CRM.');
@@ -83,7 +94,30 @@ function run(data,actor,revision,action,args) {
   if(action==='addTicket')ensure(a && typeof a.content==='string' && a.content.trim(),400);
   if(action==='assignStudentClass'&&b)ensure(visible('classes',b));
   
-  if(action==='addTransaction' && a.invoiceId) ensure(visible('invoices',a.invoiceId) && view.invoices.some(i=>i.id===a.invoiceId && i.status!=='paid'));
+  if(action==='setTarget')ensure(actor.role==='admin' && BRANCHES.includes(a) && [b,c].every(n=>Number.isSafeInteger(n)&&n>=0),400);
+  if(action==='startLesson')ensure(visible('classes',a));
+  if(['removeTransaction','updateTransaction'].includes(action)){
+    ensure(!view.transactions.find(t=>t.id===a).invoiceId && !b?.invoiceId,409,'Phiếu gắn với hóa đơn đã chốt. Không thể sửa hoặc xóa.');
+  }
+  if(action==='restoreTransaction')ensure(!a.invoiceId,409);
+  if(action==='addTransaction'){
+    ensure(['income','expense'].includes(a.type) && BRANCHES.includes(a.branch),400);
+    if(a.invoiceId){
+      const i=view.invoices.find(i=>i.id===a.invoiceId);
+      ensure(i?.dbId && i.status!=='paid' && a.type==='income' && a.branch===i.branch && (!a.studentId||a.studentId===i.studentId),409,'Hóa đơn không hợp lệ hoặc đã thanh toán.');
+      args[0]={...a,studentId:i.studentId,studentName:i.student};
+    }else if(a.type==='income'){
+      const matches=view.students.filter(s=>a.studentId?s.id===a.studentId:s.name===a.studentName?.trim()&&s.branch===a.branch);
+      if(a.category==='Học phí')ensure(matches.length===1,400,'Chọn học viên đã xếp lớp hoặc hóa đơn cần thu.');
+      ensure(matches.length<2,400,'Học viên trùng tên. Hãy chọn theo mã.');
+      if(matches.length)ensure(matches[0].branch===a.branch && matches[0].classId && matches[0].status==='Đang học',409,'Cần xếp lớp đang học trước khi lập hóa đơn.');
+    }
+  }
+  if(action==='saveSession'){
+    const klass=view.classes.find(k=>k.id===a.classId);
+    ensure(klass && a.branch===klass.branch,400);
+    args[0]={id:a.id,classId:klass.id,branch:klass.branch,day:a.day,start:a.start,end:a.end,room:a.room,teacher:klass.teacher};
+  }
   if(action==='saveSession' && a.id)ensure(visible('sessions',a.id));
   if(action==='assignShift')ensure(visible('staff',args[3]));
   if(action==='saveSettings'){
@@ -93,8 +127,17 @@ function run(data,actor,revision,action,args) {
   }
   if(action==='saveLesson'){
     const lesson=view.lessons.find(l=>l.id===a);
-    ensure(Array.isArray(b) && b.length===lesson.students.length && b.every((s,i)=>s.name===lesson.students[i].name));
-    args[1]=b.map((s,i)=>({...lesson.students[i],status:s.status,comment:String(s.comment??'').slice(0,2000),score:String(s.score??'')}));
+    ensure(!lesson.legacy,409,'Hồ sơ cũ chỉ dùng để tra cứu. Hãy tạo buổi học mới.');
+    ensure(typeof c==='boolean' && Array.isArray(b) && b.length===lesson.students.length && new Set(b.map(s=>s.studentId)).size===b.length,400);
+    ensure(c || !lesson.done,409,'Buổi đã gửi chỉ có thể cập nhật bằng cách gửi lại.');
+    args[1]=b.map(s=>{
+      const row=lesson.students.find(item=>item.studentId===s.studentId);
+      const score=String(s.score??'').trim();
+      const comment=String(s.comment??'');
+      ensure(row && s.studentId && ['present','late','absent'].includes(s.status) && comment.length<=500 &&
+        (score==='' || (/^\d{1,2}(\.\d{1,2})?$/.test(score) && Number(score)<=10)),400,'Kiểm tra mã học viên, điểm 0–10 và nhận xét tối đa 500 ký tự.');
+      return {...row,status:s.status,comment,score:s.status==='absent'?'':score};
+    });
   }
   if(action==='addTicket' && actor.role!=='parent')ensure(['admin','sales','manager'].includes(actor.role));
   if(action==='addTicket' && actor.role==='parent')args[0]={parent:actor.name,parentUser:actor.username,phone:actor.phone,
@@ -112,6 +155,21 @@ function run(data,actor,revision,action,args) {
   model[action](...args);
   const next=model.snapshot();
   ensure(next!==data,409,'Thao tác không còn hợp lệ. Hãy tải lại dữ liệu.');
+  // The caller locks the workspace revision until commit, including all enrollment paths.
+  for(const k of next.classes.filter(k=>!data.classes.includes(k))){
+    const previous=data.classes.find(p=>p.id===k.id);
+    ensure(Number.isSafeInteger(k.capacity)&&k.capacity>0,400,'Sức chứa lớp không hợp lệ.');
+    if(!previous || k.size>previous.size)ensure(k.size<=(previous?.capacity??k.capacity),409,'Lớp đã đủ sĩ số.');
+  }
+  for(const i of next.invoices.filter(i=>!data.invoices.includes(i))){
+    const student=next.students.find(s=>s.id===i.studentId);
+    ensure(i.dbId || (student?.classId && student.status==='Đang học' && student.branch===i.branch),409,'Cần xếp lớp trước khi lập hóa đơn.');
+  }
+  for(const slot of next.sessions.filter(s=>!data.sessions.includes(s))){
+    ensure(Number.isInteger(slot.day)&&slot.day>=0&&slot.day<7 && typeof slot.room==='string' && slot.room.trim() &&
+      [slot.start,slot.end].every(v=>typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) && slot.start<slot.end,400,'Lịch học không hợp lệ.');
+    ensure(!model.findConflicts(slot,next.sessions).length,409,'Trùng lịch lớp, phòng hoặc giáo viên.');
+  }
   return next;
 }
 export {scope,actorFor,run};

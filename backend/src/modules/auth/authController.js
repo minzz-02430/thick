@@ -153,7 +153,7 @@ async function forgot(req, res, next) {
     return res.status(400).json({ status: 'error', message: 'Email không hợp lệ' });
   }
   try {
-    if (process.env.VERCEL && process.env.NODE_ENV !== 'test') return res.status(503).json({ status: 'error', message: 'Chưa cấu hình gửi email OTP. Vui lòng liên hệ quản trị viên để đặt lại mật khẩu.' });
+    if ((!process.env.RESEND_API_KEY || !process.env.OTP_FROM) && process.env.NODE_ENV !== 'test') return res.status(503).json({ status: 'error', message: 'Chưa cấu hình gửi email OTP. Vui lòng liên hệ quản trị viên để đặt lại mật khẩu.' });
     await authService.requestOtp(req.body.email.trim().toLowerCase());
     return res.status(200).json({ status: 'success', message: 'Nếu email có tài khoản, mã OTP đã được gửi và có hiệu lực 5 phút' });
   } catch (error) {

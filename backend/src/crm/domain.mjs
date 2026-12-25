@@ -67,8 +67,8 @@ const invoice = (id, studentId, student, classLabel, branch, parent, parentUser,
 })
 
 export function monthKey(time = Date.now()) {
-  const date = new Date(time)
-  return `${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`
+  const date = new Date(Number(time) + 7 * HOUR)
+  return `${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()}`
 }
 
 
@@ -76,6 +76,7 @@ export function monthKey(time = Date.now()) {
 export const actions = Object.freeze([
   "markRead",
   "markAllRead",
+  "setTarget",
   "saveSettings",
   "addLead",
   "moveLead",
@@ -94,6 +95,7 @@ export const actions = Object.freeze([
   "requestPayrollApproval",
   "saveSession",
   "removeSession",
+  "startLesson",
   "saveLesson",
   "addProposal",
   "decideProposal",
@@ -214,6 +216,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
   }
 
   function findClassForLead(classes, item) {
+    classes = classes.filter(c => c.size < c.capacity)
     // 1. Ưu tiên lớp khớp khóa học tại đúng cơ sở của lead
     const sameBranchCourse = classes.find(klass => klass.branch === item.branch && matchCourseAndClass(item.course, klass.name))
     if (sameBranchCourse) return sameBranchCourse
@@ -223,42 +226,36 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       || null
   }
 
-  function addStudentToClassLessons(lessons, classId, studentName, klass = null) {
+  function addStudentToClassLessons(lessons, classId, studentName, studentId, klass = null) {
     if (!classId || !studentName) return lessons
-    const entry = { name: studentName, status: 'present', score: '', comment: '', isNew: true }
+    const entry = { studentId, name: studentName, status: 'present', score: '', comment: '', isNew: true }
     const classLessons = lessons.filter(item => item.classId === classId)
-    if (!classLessons.length && klass) {
-      return [
-        {
-          id: nextId(lessons, 'B', 4),
-          classId,
-          topic: `Đánh giá năng lực & bài học tuần này`,
-          teacher: klass.teacher,
-          endedHoursAgo: 1,
-          done: false,
-          students: [entry],
-        },
-        ...lessons,
-      ]
+    if (!classLessons.some(l => !l.done) && klass) {
+      const roster = state.students.filter(s => s.classId === classId && s.status === 'Đang học' && s.id !== studentId)
+      return [newLesson(klass, roster, entry), ...lessons]
     }
-    const hasPending = classLessons.some(item => !item.done)
-    const latestId = classLessons[0]?.id
-    return lessons.map(lesson => {
-      if (lesson.classId !== classId) return lesson
-      if (lesson.students.some(student => student.name === studentName)) return lesson
-      // Thêm học sinh mới vào buổi chưa gửi nhận xét; nếu lớp chỉ có buổi đã gửi thì mở lại buổi gần nhất để giáo viên nhận xét cho học sinh mới.
-      if (!lesson.done || (!hasPending && lesson.id === latestId)) {
-        return { ...lesson, done: false, students: [...lesson.students, entry] }
-      }
-      return lesson
-    })
+    return lessons.map(l => l.classId === classId && !l.done && !l.students.some(s => s.studentId === studentId)
+      ? { ...l, students: [...l.students, entry] } : l)
   }
 
-  function removeStudentFromClassLessons(lessons, classId, studentName) {
-    if (!classId || !studentName) return lessons
-    return lessons.map(lesson => (lesson.classId === classId && !lesson.done
-      ? { ...lesson, students: lesson.students.filter(student => student.name !== studentName) }
-      : lesson))
+  function newLesson(klass, roster, extra) {
+    const students = roster.map(s => ({studentId:s.id, name:s.name, status:'present', score:'', comment:''}))
+    if (extra) students.push(extra)
+    return {id:nextId([], 'B'), classId:klass.id, topic:'Buổi học ' + new Date().toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),
+      teacher:klass.teacher, endedHoursAgo:0, done:false, students}
+  }
+
+  function startLesson(classId) {
+    const klass = state.classes.find(c => c.id === classId)
+    if (!klass || !allowed('lesson.write') || !owns(klass.branch) || state.lessons.some(l=>l.classId===classId && !l.done)) return false
+    const roster = state.students.filter(s=>s.classId===classId && s.status==='Đang học')
+    if (!roster.length) return false
+    return update(current=>({...current, lessons:[newLesson(klass,roster), ...current.lessons]}))
+  }
+
+  function removeStudentFromClassLessons(lessons, classId, studentId) {
+    return lessons.map(l => l.classId === classId && !l.done
+      ? {...l,students:l.students.filter(s=>s.studentId!==studentId)} : l)
   }
 
   function inferGradeLabel(course = '', group = GRADE_GROUPS[0], className = '') {
@@ -330,9 +327,9 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
         next.students = [newStudent, ...current.students]
         if (classId) {
           next.classes = current.classes.map(klass => klass.id === classId
-            ? { ...klass, size: klass.size + 1, capacity: Math.max(klass.capacity, klass.size + 1) }
+            ? { ...klass, size: klass.size + 1 }
             : klass)
-          next.lessons = addStudentToClassLessons(current.lessons, classId, item.student, matchedClass)
+          next.lessons = addStudentToClassLessons(current.lessons, classId, item.student, studentId, matchedClass)
         }
         next.invoices = [invoice(created.invoiceId, studentId, item.student, classLabel, item.branch, item.parent, null, 1, Math.round(item.value * 1e6), 0, 0, 7), ...current.invoices]
         next.targets = current.targets.map(target => target.branch === item.branch ? { ...target, actual: target.actual + 1 } : target)
@@ -375,7 +372,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       ...current,
       students: [record, ...current.students],
       classes: active && classId ? current.classes.map(item => item.id === classId ? { ...item, size: item.size + 1 } : item) : current.classes,
-      lessons: active && classId ? addStudentToClassLessons(current.lessons, classId, cleanName, klass) : current.lessons,
+      lessons: active && classId ? addStudentToClassLessons(current.lessons, classId, cleanName, id, klass) : current.lessons,
       org: bumpOrg(current.org, record.branch, klass?.group || GRADE_GROUPS[0]),
     }, `Thêm học viên ${record.name} (${id})`))
     return done ? record : null
@@ -398,10 +395,10 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       if (student.classId && wasActive !== nextActive) {
         if (!nextActive) {
           classes = current.classes.map(item => item.id === student.classId ? { ...item, size: Math.max(0, item.size - 1) } : item)
-          lessons = removeStudentFromClassLessons(current.lessons, student.classId, student.name)
+          lessons = removeStudentFromClassLessons(current.lessons, student.classId, studentId)
         } else {
-          classes = current.classes.map(item => item.id === student.classId ? { ...item, size: item.size + 1, capacity: Math.max(item.capacity, item.size + 1) } : item)
-          lessons = addStudentToClassLessons(current.lessons, student.classId, student.name, klass)
+          classes = current.classes.map(item => item.id === student.classId ? { ...item, size: item.size + 1 } : item)
+          lessons = addStudentToClassLessons(current.lessons, student.classId, student.name, studentId, klass)
         }
       }
       return withAudit({
@@ -436,11 +433,11 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       let lessons = current.lessons
       let classes = current.classes
       if (active) {
-        if (oldClassId) lessons = removeStudentFromClassLessons(lessons, oldClassId, student.name)
-        if (newClassId) lessons = addStudentToClassLessons(lessons, newClassId, student.name, targetClass)
+        if (oldClassId) lessons = removeStudentFromClassLessons(lessons, oldClassId, studentId)
+        if (newClassId) lessons = addStudentToClassLessons(lessons, newClassId, student.name, studentId, targetClass)
         classes = current.classes.map(klass => {
           if (klass.id === oldClassId) return { ...klass, size: Math.max(0, klass.size - 1) }
-          if (klass.id === newClassId) return { ...klass, size: klass.size + 1, capacity: Math.max(klass.capacity, klass.size + 1) }
+          if (klass.id === newClassId) return { ...klass, size: klass.size + 1 }
           return klass
         })
       }
@@ -619,8 +616,8 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       .filter(item => item.id !== candidate.id && overlaps(item, candidate))
       .flatMap(item => {
         const found = []
-        if (item.branch === candidate.branch && item.room === candidate.room) found.push({ kind: 'room', with: item })
-        if (item.teacher === candidate.teacher) found.push({ kind: 'teacher', with: item })
+        if (item.branch === candidate.branch && item.room.trim().toLowerCase() === candidate.room.trim().toLowerCase()) found.push({ kind: 'room', with: item })
+        if (item.classId === candidate.classId || (item.teacher !== 'Chưa phân công' && item.teacher === candidate.teacher)) found.push({ kind: 'teacher', with: item })
         return found
       })
   }
@@ -660,11 +657,13 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       return false
     }
     const notes = done ? students.flatMap(entry => {
-      const child = state.students.find(student => student.name === entry.name && student.parent)
-      return child ? [{ toUser: child.parent, type: 'lesson', title: `Có nhận xét mới cho ${child.name}`, body: `${klass?.name}: ${lesson.topic}.`, tab: 'p-results' }] : []
+      const child = state.students.find(student => student.id === entry.studentId)
+      return (child?.parents || (child?.parent ? [child.parent] : [])).map(toUser => ({
+        toUser, type:'lesson', title:'Có nhận xét mới cho ' + child.name, body:klass.name + ': ' + lesson.topic, tab:'p-results'
+      }))
     }) : []
     return update(current => withNotes({
-      ...current, lessons: current.lessons.map(item => item.id === id ? { ...item, students, done } : item),
+      ...current, lessons: current.lessons.map(item => item.id === id ? { ...item, students, done, date:item.date || new Date(Date.now()+7*HOUR).toISOString().slice(0,10) } : item),
     }, notes))
   }
 
@@ -789,6 +788,10 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     if (!(value > 0)) return null
     // Đã chọn hóa đơn sẵn có = thu tiền trực tiếp, ghi "đã thu" ngay; còn lại có học viên thì chờ phụ huynh thanh toán.
     const student = type === 'income' && !invoiceId ? receiptStudent(state, { studentId, studentName, branch }) : null
+    if (student && (!student.classId || student.status !== 'Đang học')) {
+      denyHandler('Cần xếp lớp đang học trước khi lập hóa đơn.')
+      return null
+    }
     if (student) return addPendingReceipt(student, { category, note, branch, payer, classLabel, date }, value)
     const id = nextId(state.transactions.filter(item => item.type === type), type === 'income' ? 'PT' : 'PC', 3)
     const at = date ? new Date(`${date}T09:00:00`).getTime() || Date.now() : Date.now()
@@ -1039,6 +1042,13 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     shiftClashes,
     markRead,
     markAllRead,
+    setTarget(branch, target, revenue) {
+      if (!allowed('account.manage')) return false
+      return update(current => withAudit({...current,
+        goals:{...current.goals,[branch]:{target,revenue}},
+        targets:current.targets.map(t=>t.branch===branch?{...t,target,revenue}:t)
+      }, 'Cập nhật chỉ tiêu ' + branch))
+    },
     saveSettings,
     addLead,
     moveLead,
@@ -1057,6 +1067,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     requestPayrollApproval,
     saveSession,
     removeSession,
+    startLesson,
     saveLesson,
     addProposal,
     decideProposal,

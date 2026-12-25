@@ -1,6 +1,6 @@
 const reportService = require('./reportService');
 
-const ATTENDANCE_STATUSES = new Set(['present', 'absent']);
+const ATTENDANCE_STATUSES = new Set(['present', 'absent', 'late']);
 
 function isPositiveInteger(value) {
   return Number.isSafeInteger(value) && value > 0;
@@ -41,7 +41,7 @@ async function createSessionReport(req, res, next) {
   if (!ATTENDANCE_STATUSES.has(attendanceStatus)) {
     return res.status(400).json({
       status: 'error',
-      message: "attendanceStatus chỉ được là 'present' hoặc 'absent'",
+      message: "attendanceStatus chỉ được là 'present', 'late' hoặc 'absent'",
     });
   }
 

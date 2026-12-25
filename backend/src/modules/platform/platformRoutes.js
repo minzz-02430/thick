@@ -251,7 +251,7 @@ router.post('/invoices/:id/confirm-payment', requireRole('admin', 'manager'), sc
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [marked] = await connection.execute("UPDATE invoices SET status = 'paid', cashier_id = ? WHERE id = ? AND status <> 'paid'", [req.user.id, invoice.id]);
+    const [marked] = await connection.execute("UPDATE invoices SET status = 'paid', paid_at = UTC_TIMESTAMP(), cashier_id = ? WHERE id = ? AND status <> 'paid'", [req.user.id, invoice.id]);
     if (marked.affectedRows !== 1) fail('Hóa đơn đã được xác nhận trước đó', 409);
     await connection.execute(
       `UPDATE contracts SET paid_amount = paid_amount + ?, payment_status = IF(paid_amount >= total_amount, 'paid', 'partially_paid')
