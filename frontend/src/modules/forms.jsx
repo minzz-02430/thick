@@ -1,7 +1,7 @@
 import { useNow } from './controls'
 import { useState } from 'react'
 import {
-  BRANCHES, GRADE_GROUPS, PAYMENT_METHODS, STUDENT_STATUSES,
+  BRANCHES, GRADE_GROUPS, gradeNumber, groupForGrade, PAYMENT_METHODS, STUDENT_STATUSES,
   addClass, addStaff, addStudent, addTransaction, invoiceTotal, myBranch, proposeClass, transferNote, updateStaff, updateTransaction, useStore,
 } from './store'
 import { formatMoney, formatMoneyInput, parseMoneyInput } from './format'
@@ -54,13 +54,13 @@ export function StudentForm({ role, onClose, onCreated }) {
     event.preventDefault()
     if (!PHONE.test(form.phone.replace(/\s/g, ''))) return setError('Số điện thoại cần 10 chữ số, bắt đầu bằng 0.')
     const pickedClass = store.classes.find(item => item.id === form.classId)
-    if (pickedClass && pickedClass.size >= pickedClass.capacity) {
+    if (form.status === 'Đang học' && pickedClass && pickedClass.size >= pickedClass.capacity) {
       return setError(`Lớp ${pickedClass.name} đã đủ sĩ số (${pickedClass.size}/${pickedClass.capacity}).`)
     }
     const record = addStudent({ ...form, birth: form.birth.split('-').reverse().join('/') })
     if (record) {
       toast(
-        `Đã thêm học viên ${record.name} (${record.id})${pickedClass ? ` vào lớp ${pickedClass.name}` : ''}. Đã đồng bộ Hồ sơ học viên & Điểm danh.`,
+        `Đã thêm học viên ${record.name} (${record.id})${pickedClass ? ` vào lớp ${pickedClass.name}` : ''}. ${record.status === 'Đang học' && pickedClass ? 'Đã thêm vào sổ điểm danh.' : 'Chưa đưa vào sổ điểm danh.'}`,
         { label: 'Xem hồ sơ', run: () => navigate('education') },
       )
       onCreated?.(record)
@@ -103,7 +103,7 @@ export function StudentForm({ role, onClose, onCreated }) {
 export function ClassForm({ role, onClose, onProposed }) {
   const store = useStore()
   const isManager = role === 'manager'
-  const [form, set] = useFields({ name: '', group: GRADE_GROUPS[0], teacher: '', capacity: 18, branch: role === 'admin' ? BRANCHES[0] : myBranch(), note: '' })
+  const [form, set, setForm] = useFields({ name: '', group: GRADE_GROUPS[0], teacher: '', capacity: 18, branch: role === 'admin' ? BRANCHES[0] : myBranch(), note: '' })
   const teachers = store.staff.filter(item => item.role.startsWith('Giáo viên') && item.branch === form.branch)
   const cleanName = form.name.trim().toLowerCase()
   const duplicateClass = store.classes.some(item => item.branch === form.branch && item.name.toLowerCase() === cleanName)
@@ -132,9 +132,12 @@ export function ClassForm({ role, onClose, onProposed }) {
       onClose={onClose}
     >
       <form className="hm-form" onSubmit={submit}>
-        <Field label="Tên lớp" error={duplicateClass ? 'Cơ sở này đã có lớp trùng tên.' : duplicateProposal ? 'Đã có đề xuất mở lớp trùng tên đang chờ duyệt.' : ''}>{id => <input id={id} required value={form.name} onChange={set('name')} placeholder="Toán 6 nâng cao" />}</Field>
+        <Field label="Tên lớp" error={duplicateClass ? 'Cơ sở này đã có lớp trùng tên.' : duplicateProposal ? 'Đã có đề xuất mở lớp trùng tên đang chờ duyệt.' : ''}>{id => <input id={id} required value={form.name} onChange={event => {
+          const name = event.target.value
+          setForm(current => ({...current, name, group:groupForGrade(gradeNumber(name)) || current.group}))
+        }} placeholder="Toán 6 nâng cao"  />}</Field>
         <Field label="Khối">{id => <select id={id} value={form.group} onChange={set('group')}>{GRADE_GROUPS.map(item => <option key={item}>{item}</option>)}</select>}</Field>
-        <BranchField role={role} value={form.branch} onChange={set('branch')} />
+        <BranchField role={role} value={form.branch} onChange={event => setForm({...form,branch:event.target.value,teacher:''})} />
         <Field label="Giáo viên">
           {id => (
             <select id={id} value={form.teacher} onChange={set('teacher')}>

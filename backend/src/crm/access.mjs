@@ -42,7 +42,7 @@ function scope(data, actor) {
     if(parent) {
       view.students=data.students.filter(s=>s.parents?.includes(username)||s.parent===username).map(s=>({...s,parent:username,parentName:actor.name,phone:actor.phone}));
       const ids=new Set(view.students.map(s=>s.id));
-      view.classes=data.classes.filter(c=>view.students.some(s=>s.classId===c.id));
+      view.classes=data.classes.filter(c=>view.students.some(s=>s.classId===c.id && s.status==='Đang học'));
       view.invoices=data.invoices.filter(i=>ids.has(i.studentId)).map(i=>({...i,parentUser:username,parent:actor.name}));
       view.tickets=data.tickets.filter(t=>t.parentUser===username);
     } else if(teacher) {
@@ -148,13 +148,15 @@ function run(data,actor,revision,action,args) {
   }
   if(action==='saveLesson'){
     const lesson=view.lessons.find(l=>l.id===a);
+    ensure(lesson.students.length,409,'Buổi này chưa có học viên để điểm danh.');
     ensure(!lesson.legacy,409,'Hồ sơ cũ chỉ dùng để tra cứu. Hãy tạo buổi học mới.');
     ensure(typeof c==='boolean' && Array.isArray(b) && b.length===lesson.students.length && new Set(b.map(s=>s.studentId)).size===b.length,400);
     ensure(c || !lesson.done,409,'Buổi đã gửi chỉ có thể cập nhật bằng cách gửi lại.');
     args[1]=b.map(s=>{
       const row=lesson.students.find(item=>item.studentId===s.studentId);
       const score=String(s.score??'').trim();
-      const comment=String(s.comment??'');
+      const comment=s.status==='absent'?'':String(s.comment??'').trim();
+      ensure(!c || s.status==='absent' || comment,400,'Cần nhận xét cho học viên có mặt hoặc đi muộn trước khi gửi.');
       ensure(row && s.studentId && ['present','late','absent'].includes(s.status) && comment.length<=500 &&
         (score==='' || (/^\d{1,2}(\.\d{1,2})?$/.test(score) && Number(score)<=10)),400,'Kiểm tra mã học viên, điểm 0–10 và nhận xét tối đa 500 ký tự.');
       return {...row,status:s.status,comment,score:s.status==='absent'?'':score};

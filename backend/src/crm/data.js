@@ -28,7 +28,6 @@ const query = Object.entries(fields).map(([table, cols]) => {
 const ms = value => value ? new Date(String(value).replace(' ', 'T')+'Z').getTime() : null;
 const uid = (prefix, id) => prefix + '-' + String(id).padStart(4, '0');
 const roleOf = role => role === 'tutor' ? 'teacher' : role;
-const group = grade => Number(String(grade).match(/\d+/)?.[0] || 1) <= 5 ? 0 : Number(String(grade).match(/\d+/)?.[0]) <= 9 ? 1 : 2;
 
 const ticketLabels = {leave_request:'Xin nghỉ',class_change:'Đổi lớp',complaint:'Khiếu nại'};
 const days = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
@@ -54,7 +53,7 @@ const defaults = {
 const emptyLists = 'transactions activities proposals classProposals shifts renewals'.split(' ');
 
 async function readData(conn, extra) {
-  const { BRANCHES, GRADE_GROUPS, ROLE_LABELS, monthKey, remainingDays } = await import('./domain.mjs');
+  const { gradeNumber, groupForGrade, BRANCHES, GRADE_GROUPS, ROLE_LABELS, monthKey, remainingDays } = await import('./domain.mjs');
   const firstBranch = BRANCHES[0];
   const [rows] = await conn.query(query);
   const db = Object.fromEntries(Object.keys(fields).map(k => [k, []]));
@@ -89,7 +88,7 @@ async function readData(conn, extra) {
   const student = id => people.find(s=>s.dbId===id);
   const classes = merge('classes',db.classes.filter(c=>c.status!=='cancelled'),(row,old)=>{
     const tutor=user(row.teacher_id);
-    return {group:GRADE_GROUPS[0],capacity:20,...old,id:old.id||uid('C',row.id),dbId:row.id,name:row.name,
+    return {capacity:20,...old,id:old.id||uid('C',row.id),dbId:row.id,name:row.name,
       teacher:tutor?.name || old.teacher || 'Chưa phân công',teacherUser:tutor?.username || old.teacherUser || null,
       branch:row.branch || old.branch || tutor?.branch || firstBranch,size:0};
   });
@@ -100,7 +99,16 @@ async function readData(conn, extra) {
       .map(g=>({id:g.id,score:g.score,at:ms(g.recorded_at),feedback:g.feedback}));
     s.classId = klass(e?.class_id)?.id || (s.status==='Đang học'?null:s.classId) || null;
   }
-  for (const c of classes) c.size=people.filter(s=>s.classId===c.id && s.status==='Đang học').length;
+  const rosters = new Map()
+  for (const c of classes) {
+    const active = people.filter(s => s.classId === c.id && s.status === 'Đang học')
+    rosters.set(c.id, active)
+    c.size = active.length
+    // Imported SQL classes previously cached the first group regardless of grade.
+    const groups = new Set(active.map(s => groupForGrade(gradeNumber(s.grade))).filter(Boolean))
+    const inferred = groupForGrade(gradeNumber(c.name)) || (groups.size === 1 ? [...groups][0] : null)
+    if (!c.group || c.id === uid('C', c.dbId)) c.group = inferred || 'Chưa phân khối'
+  }
   merge('sessions',db.schedules.filter(r=>r.status==='active'),(r,old)=>{
     const c=klass(r.class_id);
     return c && {...old,dbId:r.id,id:old.id||uid('S',r.id),classId:c.id,day:days.indexOf(r.day_of_week),start:r.start_time.slice(0,5),
@@ -108,7 +116,17 @@ async function readData(conn, extra) {
   });
   // Read scheduled reports independently of the CRM drafts. Never guess which
   // lesson an older grade with no attendance link belongs to.
-  state.lessons = (extra.lessons || []).filter(l=>!l.legacy);
+  const klassById = new Map(classes.map(c=>[c.id,c]))
+  // Only open rosters follow current enrollment. Keep submitted history intact.
+  state.lessons = (extra.lessons || []).filter(l=>!l.legacy).map(l=>{
+    if (l.done || !rosters.has(l.classId)) return l
+    const saved = new Map(l.students.map(row=>[row.studentId,row]))
+    const students = rosters.get(l.classId).map(s=>({
+      status:'present',score:'',comment:'',isNew:!saved.has(s.id),
+      ...saved.get(s.id),studentId:s.id,name:s.name
+    }))
+    return {...l,teacher:klassById.get(l.classId).teacher,students}
+  });
   const legacy=new Map();
   for(const r of db.attendance_reports){
     if(r.crm_lesson)continue;
@@ -123,11 +141,11 @@ async function readData(conn, extra) {
   }
   for (const c of classes) {
     if(state.lessons.some(l=>l.classId===c.id))continue;
-    const students=people.filter(s=>s.classId===c.id && s.status==='Đang học')
+    const students=rosters.get(c.id)
       .map(s=>({studentId:s.id,name:s.name,status:'present',score:'',comment:''}));
     state.lessons.push({id:'B-'+c.id, classId:c.id,topic:'Buổi học mới',teacher:c.teacher,endedHoursAgo:0,done:false,students});
   }
-  state.lessons.push(...legacy.values());
+  state.lessons.push(...[...legacy.values()].sort((a,b)=>b.date.localeCompare(a.date)));
   state.renewals=state.renewals.map(row=>{
     if(!row.studentId)return row;
     const child=people.find(s=>s.id===row.studentId && s.classId===row.classId && s.status==='Đang học');
@@ -186,8 +204,13 @@ async function readData(conn, extra) {
   if(!state.staff)state.staff=accounts.filter(a=>['teacher','manager','assistant','sales'].includes(a.role)).map(a=>({
     id:uid('NS',a.dbId),name:a.name,role:ROLE_LABELS[a.role],branch:a.branch,phone:a.phone,contract:'',joined:'',status:'Đang làm việc',
     checkIn:'—',sessions:0,kpi:0,salary:0,payroll:'Chưa thiết lập'}));
-  state.org=BRANCHES.map(branch=>({branch,classes:classes.filter(c=>c.branch===branch).length,
-    groups:GRADE_GROUPS.map((_,i)=>people.filter(s=>s.branch===branch&&s.status==='Đang học'&&group(s.grade)===i).length)}));
+  state.org=BRANCHES.map(branch=>{
+    const active=people.filter(s=>s.branch===branch && s.status==='Đang học')
+    const groups=GRADE_GROUPS.map(label=>active.filter(s=>
+      (groupForGrade(gradeNumber(s.grade)) || klassById.get(s.classId)?.group)===label).length)
+    return {branch,classes:classes.filter(c=>c.branch===branch).length,groups,
+      unclassified:active.length-groups.reduce((sum,count)=>sum+count,0)}
+  });
   state.targets=BRANCHES.map(branch=>({branch,target:null,revenue:null,...state.goals?.[branch],
     actual:state.leads.filter(l=>l.branch===branch&&l.stage==='enrolled').length}));
   const enrollmentBranch=new Map(db.enrollments.map(e=>[e.id,klass(e.class_id)?.branch]));

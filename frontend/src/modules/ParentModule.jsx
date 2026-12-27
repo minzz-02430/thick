@@ -96,7 +96,7 @@ function Children({ kids: children, store }) {
   return (
     <div className="hm-child-grid">
       {children.map(child => {
-        const klass = store.classes.find(item => item.id === child.classId)
+        const klass = child.status === 'Đang học' && store.classes.find(item => item.id === child.classId)
         return (
           <article key={child.id} className="card hm-child">
             <Avatar name={child.name} />
@@ -104,10 +104,10 @@ function Children({ kids: children, store }) {
               <h2>{child.name}</h2>
               <p>{child.id} · {child.grade} · sinh {child.birth}</p>
               <dl className="hm-facts">
-                <div><dt>Lớp đang học</dt><dd>{klass?.name || 'Chưa xếp lớp'}</dd></div>
+                <div><dt>Lớp đang học</dt><dd>{child.status === 'Đang học' ? klass?.name || 'Chưa xếp lớp' : child.status}</dd></div>
                 <div><dt>Giáo viên</dt><dd>{klass?.teacher || '—'}</dd></div>
                 <div><dt>Cơ sở</dt><dd>{child.branch}</dd></div>
-                <div><dt>Buổi mỗi tuần</dt><dd>{store.sessions.filter(item => item.classId === child.classId).length} buổi</dd></div>
+                <div><dt>Buổi mỗi tuần</dt><dd>{store.sessions.filter(item => child.status === 'Đang học' && item.classId === child.classId).length} buổi</dd></div>
               </dl>
             </div>
           </article>
@@ -119,10 +119,10 @@ function Children({ kids: children, store }) {
 
 function Schedule({ kids: children, store }) {
   return children.map(child => {
-    const sessions = store.sessions.filter(item => item.classId === child.classId).sort((a, b) => a.day - b.day || a.start.localeCompare(b.start))
+    const sessions = store.sessions.filter(item => child.status === 'Đang học' && item.classId === child.classId).sort((a, b) => a.day - b.day || a.start.localeCompare(b.start))
     return (
       <article key={child.id} className="card">
-        <h2 className="card-title">{child.name} <span className="muted">{store.classes.find(item => item.id === child.classId)?.name}</span></h2>
+        <h2 className="card-title">{child.name} <span className="muted">{child.status === 'Đang học' ? store.classes.find(item => item.id === child.classId)?.name : child.status}</span></h2>
         {!sessions.length && <Empty icon="fa-calendar-xmark">Chưa có lịch học.</Empty>}
         <div className="hm-week compact">
           {DAYS.map((day, index) => {
@@ -152,7 +152,7 @@ function Results({ kids: children, store }) {
   return children.map(child => {
     const rows = store.lessons.filter(lesson => lesson.done).flatMap(lesson => lesson.students.filter(item => item.studentId === child.id).map(item => ({ lesson, item })))
     const attended = rows.filter(row => row.item.status !== 'absent').length
-    const scores = rows.filter(row=>row.item.score!=='' && row.item.score!=null).map(row=>Number(row.item.score)).filter(Number.isFinite)
+    const scores = rows.filter(row=>row.item.status!=='absent' && row.item.score!=='' && row.item.score!=null).map(row=>Number(row.item.score)).filter(Number.isFinite)
     const average = scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length : 0
     return (
       <article key={child.id} className="card hm-panel">
@@ -179,7 +179,7 @@ function Results({ kids: children, store }) {
                     <td><strong>{lesson.id}</strong><br /><small>GV {lesson.teacher}</small></td>
                     <td>{lesson.topic}</td>
                     <td><Badge tone={ATTENDANCE[item.status][1]}>{ATTENDANCE[item.status][0]}</Badge></td>
-                    <td><strong>{item.score || '—'}</strong></td>
+                    <td><strong>{item.status === 'absent' ? '—' : item.score || '—'}</strong></td>
                     <td className="hm-wrap">{item.comment || (item.status === 'absent' ? 'Con vắng buổi này.' : '—')}</td>
                   </tr>
                 ))}

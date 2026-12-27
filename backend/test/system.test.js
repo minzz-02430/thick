@@ -369,6 +369,9 @@ test('backend health, authentication, and report APIs', async (t) => {
     attendanceStatus: 'present',
     tutorComment: 'Good work',
   };
+  const future = await request('POST','/api/v1/reports/session',
+    {...reportPayload,lessonDate:'2099-01-05'},tutorToken)
+  assert.equal(future.status,400)
   const report = await request(
     'POST',
     '/api/v1/reports/session',

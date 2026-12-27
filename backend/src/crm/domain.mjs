@@ -5,6 +5,16 @@ const DAY = 24 * HOUR
 export const BRANCHES = ['Nguyễn Chí Thanh', 'Cầu Giấy', 'Hà Đông', 'Long Biên', 'Thanh Xuân']
 export const CHANNELS = ['Facebook', 'Zalo', 'Website', 'Giới thiệu', 'Sự kiện']
 export const GRADE_GROUPS = ['Khối 1–5', 'Khối 6–9', 'Khối 10–12']
+// Parse grade labels, not room numbers, years or the target exam grade.
+export function gradeNumber(label = '') {
+  const text = String(label).trim()
+  const match = text.replace(/vào\s+(?:lớp\s+)?10\b/gi, '').match(/(?:^|(?:lớp|toán|khối)\s+)(1[0-2]|[1-9])(?:[a-z]\d*)?(?=$|[\s–-])/i)
+  if (match) return Number(match[1])
+  if (/vào\s+(?:lớp\s+)?10\b/i.test(text)) return 9
+  return null
+}
+export const groupForGrade = grade => grade == null ? null : GRADE_GROUPS[grade <= 5 ? 0 : grade <= 9 ? 1 : 2]
+
 export const COURSES = [
   'Toán tư duy lớp 3',
   'Toán nâng cao lớp 5',
@@ -208,6 +218,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
   function matchCourseAndClass(courseText = '', className = '') {
     const c = courseText.toLowerCase().trim()
     const k = className.toLowerCase().trim()
+    if (gradeNumber(c) && gradeNumber(k)) return gradeNumber(c) === gradeNumber(k)
     if (!c || !k) return false
     if (c === k || k.includes(c) || c.includes(k)) return true
     if (c.includes('lớp 5') || c.includes('5a')) return k.includes('5')
@@ -263,18 +274,9 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       ? {...l,students:l.students.filter(s=>s.studentId!==studentId)} : l)
   }
 
-  function inferGradeLabel(course = '', group = GRADE_GROUPS[0], className = '') {
-    const text = `${course} ${className}`.toLowerCase()
-    if (text.includes('3')) return 'Lớp 3'
-    if (text.includes('5')) return 'Lớp 5'
-    if (text.includes('7')) return 'Lớp 7'
-    if (text.includes('8')) return 'Lớp 8'
-    if (text.includes('vào 10') || text.includes('9')) return 'Lớp 9'
-    if (text.includes('11')) return 'Lớp 11'
-    if (text.includes('thpt') || text.includes('12')) return 'Lớp 12'
-    if (group === GRADE_GROUPS[0]) return 'Lớp 5'
-    if (group === GRADE_GROUPS[1]) return 'Lớp 8'
-    return 'Lớp 11'
+  function inferGradeLabel(course, group, className) {
+    const grade = gradeNumber(className) || gradeNumber(course)
+    return grade ? 'Lớp ' + grade : (group || '')
   }
 
   // ---- CRM ----
@@ -469,7 +471,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
             ...item,
             classId: newClassId || null,
             branch: targetClass ? targetClass.branch : item.branch,
-            grade: targetClass ? inferGradeLabel(targetClass.name, targetClass.group, targetClass.name) : item.grade,
+            grade: gradeNumber(targetClass?.name) ? 'Lớp ' + gradeNumber(targetClass.name) : item.grade || targetClass?.group || '',
             transfers: [transferEntry, ...(item.transfers || [])],
           }
           : item),
@@ -663,9 +665,10 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
 
   // ---- Học vụ: SLA nhận xét 24h ----
   function lessonSla(lesson, now = Date.now()) {
+    if (lesson.legacy) return { state:'done', label:'Dữ liệu lịch sử' }
     const elapsed = lesson.endedHoursAgo + (now - SESSION_START) / HOUR
     const left = SLA_HOURS - elapsed
-    if (lesson.done) return { state: 'done', label: 'Đã gửi phụ huynh', left }
+    if (lesson.done) return { state: 'done', label: 'Đã ghi nhận', left }
     if (left <= 0) return { state: 'late', label: `Quá hạn ${Math.ceil(-left)} giờ`, left }
     if (left <= 6) return { state: 'risk', label: `Còn ${Math.max(1, Math.floor(left))} giờ`, left }
     return { state: 'ok', label: `Còn ${Math.floor(left)} giờ`, left }
@@ -675,10 +678,12 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
   function saveLesson(id, students, done) {
     if (!allowed('lesson.write')) return false
     const lesson = state.lessons.find(item => item.id === id)
+    if (!lesson || lesson.legacy) return false
     const klass = state.classes.find(item => item.id === lesson.classId)
+    if (!klass) return false
     // Giáo viên chỉ nhập kết quả cho buổi mình dạy; quản lý chỉ trong cơ sở mình.
-    if (['teacher', 'assistant'].includes(actor.role) ? lesson.teacher !== actor.name : !owns(klass.branch)) {
-      if (lesson.teacher !== actor.name) denyHandler('Bạn chỉ nhập kết quả cho lớp mình phụ trách.')
+    if (['teacher', 'assistant'].includes(actor.role) ? klass.teacherUser !== actor.username : !owns(klass.branch)) {
+      if (klass.teacherUser !== actor.username) denyHandler('Bạn chỉ nhập kết quả cho lớp mình phụ trách.')
       return false
     }
     const notes = done ? students.flatMap(entry => {
@@ -715,7 +720,8 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
       if (conflicts.length) return { ok: false, conflicts }
     }
     const text = `${klass.name} · ${DAYS[proposal.day]} ${proposal.start}–${proposal.end}${approve ? ` · ${candidate.room}` : ''}`
-    const parents = state.students.filter(student => student.classId === proposal.classId && student.parent).map(student => student.parent)
+    const parents = state.students.filter(student => student.classId === proposal.classId && student.status === 'Đang học')
+      .flatMap(student => student.parents || (student.parent ? [student.parent] : []))
     update(current => withAudit(withNotes({
       ...current,
       proposals: current.proposals.map(item => item.id === id ? { ...item, status: approve ? 'approved' : 'rejected', room: candidate.room, decidedBy: actor.name } : item),

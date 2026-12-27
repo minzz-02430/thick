@@ -14,8 +14,11 @@ async function createSessionReport({
   attendanceStatus,
   tutorComment,
 }) {
+  const nowVN = new Date(Date.now()+7*3600000).toISOString()
+  const today = nowVN.slice(0,10)
+  if (lessonDate > today) throw createServiceError('Không thể điểm danh buổi học trong tương lai.',400)
   const [matchingSessions] = await pool.execute(
-    `SELECT s.id AS schedule_id, e.id AS enrollment_id
+    `SELECT s.id AS schedule_id, e.id AS enrollment_id, s.start_time
      FROM schedules AS s
      INNER JOIN classes AS c ON c.id = s.class_id
      INNER JOIN enrollments AS e
@@ -40,6 +43,10 @@ async function createSessionReport({
       'Không tìm thấy buổi học hợp lệ do gia sư phụ trách hoặc học sinh không thuộc lớp này',
       404,
     );
+  }
+
+  if (lessonDate === today && matchingSessions[0].start_time > nowVN.slice(11,19)) {
+    throw createServiceError('Chưa đến giờ bắt đầu buổi học.',400)
   }
 
   try {

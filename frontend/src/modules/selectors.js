@@ -5,9 +5,15 @@ const sum = (items, pick) => items.reduce((total, item) => total + pick(item), 0
 export const inBranch = (item, branch) => !branch || branch === 'all' || item.branch === branch
 const orgOf = (state, branch) => state.org.filter(item => inBranch(item, branch))
 
-export const studentCount = (state, branch) => sum(orgOf(state, branch), item => sum(item.groups, count => count))
+export const studentCount = (state, branch) => sum(orgOf(state, branch), item => sum(item.groups, count => count) + (item.unclassified || 0))
 export const classCount = (state, branch) => sum(orgOf(state, branch), item => item.classes)
-export const groupBreakdown = (state, branch) => GRADE_GROUPS.map((label, index) => ({ label, value: sum(orgOf(state, branch), item => item.groups[index]) }))
+export function groupBreakdown(state, branch) {
+  const rows = orgOf(state, branch)
+  const groups = GRADE_GROUPS.map((label, index) => ({ label, value: sum(rows, item => item.groups[index]) }))
+  const unclassified = sum(rows, item => item.unclassified || 0)
+  if (unclassified) groups.push({label:'Chưa phân khối',value:unclassified})
+  return groups
+}
 export const monthTotal = (state, branch, type, key = monthKey()) => sum(
   state.transactions.filter(item => item.type === type && monthKey(item.at) === key && inBranch(item, branch)), item => item.amount)
 export const unpaidInvoices = (state, branch) => state.invoices.filter(item => item.status !== 'paid' && inBranch(item, branch))

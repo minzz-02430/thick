@@ -284,3 +284,6 @@
 }
 
 .hm-sync { position: fixed; right: 18px; bottom: 16px; z-index: 3000; background: #24354a; color: white; font: 500 13px system-ui; border-radius: 8px; padding: 8px 14px; }
+
+.legacy-dashboard .hm-class-count { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; margin-bottom:4px; font-size:13px; }
+.legacy-dashboard .hm-class-count span { color:var(--hm-muted); font-size:12px; }

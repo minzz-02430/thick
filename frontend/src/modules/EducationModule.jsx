@@ -20,7 +20,7 @@ function ClassTable({ classes, onViewRoster }) {
     <div className="table-wrap">
       <table>
         <thead>
-          <tr><th>LỚP</th><th>KHỐI</th><th>GIÁO VIÊN</th><th>CƠ SỞ</th><th>SĨ SỐ</th><th>TỶ LỆ LẤP ĐẦY</th><th>TRẠNG THÁI</th><th>HỒ SƠ HS</th></tr>
+          <tr><th>LỚP</th><th>KHỐI</th><th>GIÁO VIÊN</th><th>CƠ SỞ</th><th>ĐANG HỌC / TỐI ĐA</th><th>TỶ LỆ LẤP ĐẦY</th><th>TRẠNG THÁI</th><th>HỒ SƠ HS</th></tr>
         </thead>
         <tbody>
           {classes.map(item => {
@@ -110,7 +110,7 @@ function TransferClassModal({ student, classes, onClose, notify }) {
 
 function StudentDetailModal({ student, store, onClose, onTransfer }) {
   const klass = store.classes.find(item => item.id === student.classId)
-  const sessions = store.sessions.filter(item => item.classId === student.classId)
+  const sessions = store.sessions.filter(item => student.status === 'Đang học' && item.classId === student.classId).sort((a,b)=>a.day-b.day || a.start.localeCompare(b.start))
   const lessonHistory = store.lessons
     .map(lesson => ({ lesson, entry: lesson.students.find(item => item.studentId === student.id) }))
     .filter(item => item.entry)
@@ -220,7 +220,7 @@ function StudentDetailModal({ student, store, onClose, onTransfer }) {
                   </td>
                   <td><strong>{entry.score || '—'}</strong></td>
                   <td>{entry.comment || 'Chưa có nhận xét'}</td>
-                  <td><Badge tone={lesson.done ? 'green' : 'blue'}>{lesson.done ? 'Đã gửi PH' : 'Đang cập nhật'}</Badge></td>
+                  <td><Badge tone={lesson.done ? 'green' : 'blue'}>{lesson.legacy ? 'Lịch sử' : lesson.done ? 'Đã ghi nhận' : 'Bản nháp'}</Badge></td>
                 </tr>
               ))}
             </tbody>
@@ -233,7 +233,7 @@ function StudentDetailModal({ student, store, onClose, onTransfer }) {
 
 function StudentDirectory({ students, allClasses, transferableClasses, store, notify, classFilter, setClassFilter }) {
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState(classFilter !== 'all' && classFilter !== 'unassigned' ? 'Đang học' : 'all')
   const [viewingId, setViewingId] = useState(null)
   const [transferringId, setTransferringId] = useState(null)
   const [size, setSize] = useState(10)
@@ -558,24 +558,42 @@ function Timetable({ sessions, allSessions, classes, onEdit }) {
 export function LessonForm({ lesson, className, onClose, notify }) {
   const [students, setStudents] = useState(lesson.students)
   const [editable, setEditable] = useState(!lesson.done)
-  const set = (index, key) => event => setStudents(current => current.map((item, position) => position === index ? { ...item, [key]: event.target.value } : item))
+  const [saving, setSaving] = useState(false)
+  const set = (index, key) => event => {
+    const value = event.target.value
+    setStudents(current => current.map((item, position) => {
+      if (position !== index) return item
+      if (key === 'status' && value === 'absent') return {...item,status:value,score:'',comment:''}
+      return {...item,[key]:value}
+    }))
+  }
+  const absent = students.filter(item => item.status === 'absent').length
+  const attending = students.length - absent
   const missing = students.filter(item => item.status !== 'absent' && !item.comment.trim()).length
   const fillSample = () => {
     setStudents(current => current.map(item => (item.status !== 'absent' && !item.comment.trim()
-      ? { ...item, score: item.score || '8.5', comment: 'Tiếp thu bài tốt, hoàn thành đầy đủ bài tập trên lớp.' }
+      ? { ...item, comment: 'Đã tham gia buổi học.' }
       : item)))
   }
-  const save = done => {
-    if (students.some(s=>s.score!=='' && (+s.score<0 || +s.score>10))) return notify('Điểm phải từ 0 đến 10.')
-    saveLesson(lesson.id, students, done)
-    notify(done ? `Đã gửi điểm danh và nhận xét buổi ${lesson.id} (${students.length} học sinh) cho phụ huynh.` : 'Đã lưu nháp điểm danh và điểm.')
-    onClose()
+  const save = async done => {
+    if (saving || !students.length) return
+    if (students.some(s=>s.score!=='' && (!/^\d{1,2}(\.\d{1,2})?$/.test(s.score) || +s.score>10))) {
+      return notify('Điểm phải từ 0 đến 10, tối đa hai chữ số thập phân.')
+    }
+    setSaving(true)
+    try {
+      if (!await saveLesson(lesson.id, students, done)) return
+      notify(done ? `Đã lưu kết quả cho ${students.length} học sinh. Phụ huynh có tài khoản liên kết có thể xem.` : 'Đã lưu nháp điểm danh và điểm.')
+      onClose()
+    } finally {
+      setSaving(false)
+    }
   }
   return (
     <Modal
       wide
       title={`Điểm danh & nhận xét · ${className(lesson.classId)} (${students.length} HS)`}
-      description={`${lesson.topic} · GV ${lesson.teacher} · Sĩ số sổ điểm danh: ${students.length} học sinh · Hạn gửi phụ huynh: 24 giờ sau buổi học`}
+      description={`${lesson.topic} · GV ${lesson.teacher} · ${lesson.done ? 'Đã ghi nhận' : 'Danh sách đang học'}: ${students.length} học sinh${lesson.done ? '' : ' · Hạn gửi phụ huynh: 24 giờ sau buổi học'}`}
       onClose={onClose}
     >
       <div className="table-wrap">
@@ -592,14 +610,14 @@ export function LessonForm({ lesson, className, onClose, notify }) {
                   {item.isNew && <>{' '}<Badge tone="green">Học sinh mới</Badge></>}
                 </td>
                 <td>
-                  <select aria-label={`Điểm danh ${item.name}`} value={item.status} onChange={set(index, 'status')} disabled={!editable}>
+                  <select aria-label={`Điểm danh ${item.name}`} value={item.status} onChange={set(index, 'status')} disabled={saving || !editable}>
                     <option value="present">Có mặt</option>
                     <option value="late">Đi muộn</option>
                     <option value="absent">Vắng</option>
                   </select>
                 </td>
-                <td><input aria-label={`Điểm ${item.name}`} type="number" min="0" max="10" step="0.5" value={item.score} onChange={set(index, 'score')} disabled={!editable || item.status === 'absent'} placeholder="0–10" /></td>
-                <td><input aria-label={`Nhận xét ${item.name}`} maxLength={500} value={item.comment} onChange={set(index, 'comment')} disabled={!editable || item.status === 'absent'} placeholder={item.status === 'absent' ? 'Vắng: hệ thống tự báo phụ huynh' : 'Nhận xét ngắn về buổi học'} /></td>
+                <td><input aria-label={`Điểm ${item.name}`} type="number" min="0" max="10" step="0.01" value={item.score} onChange={set(index, 'score')} disabled={saving || !editable || item.status === 'absent'} placeholder="0–10" /></td>
+                <td><input aria-label={`Nhận xét ${item.name}`} maxLength={500} value={item.comment} onChange={set(index, 'comment')} disabled={saving || !editable || item.status === 'absent'} placeholder={item.status === 'absent' ? 'Vắng: hệ thống tự báo phụ huynh' : 'Nhận xét ngắn về buổi học'} /></td>
               </tr>
             ))}
           </tbody>
@@ -609,19 +627,22 @@ export function LessonForm({ lesson, className, onClose, notify }) {
         {editable ? (
           <>
             <span className="hm-form-note">
-              {missing ? `Đã nhận xét ${students.length - missing}/${students.length} học sinh (còn ${missing} HS chưa có nhận xét).` : `Đã đủ nhận xét ${students.length}/${students.length} học sinh, có thể gửi phụ huynh.`}
+              {attending ? `Đã nhận xét ${attending - missing}/${attending} học sinh có mặt hoặc đi muộn.` : 'Không có học sinh tham dự.'}
+              {absent > 0 && ` Vắng: ${absent}.`}
+              {missing > 0 && ` Còn ${missing} nhận xét.`}
+
             </span>
             {missing > 0 && (
-              <button type="button" className="button small" onClick={fillSample}>
+              <button type="button" className="button small" disabled={saving} onClick={fillSample}>
                 <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>Điền nhanh {missing} HS còn lại
               </button>
             )}
-            {!lesson.done && <button type="button" className="button" onClick={() => save(false)}>Lưu nháp</button>}
-            <button type="button" className="button primary" disabled={missing > 0} onClick={() => save(true)}><i className="fa-solid fa-paper-plane" aria-hidden="true"></i>Gửi phụ huynh</button>
+            {!lesson.done && <button type="button" className="button" disabled={saving || !students.length} onClick={() => save(false)}>Lưu nháp</button>}
+            <button type="button" className="button primary" disabled={saving || missing > 0 || !students.length} onClick={() => save(true)}><i className="fa-solid fa-paper-plane" aria-hidden="true"></i>Gửi phụ huynh</button>
           </>
         ) : (
           <>
-            <span className="hm-form-note">Buổi học này đã gửi nhận xét cho {students.length}/{students.length} phụ huynh.</span>
+            <span className="hm-form-note">Đã ghi nhận {students.length} học sinh, trong đó {absent} vắng. {lesson.legacy && 'Dữ liệu lịch sử, chỉ dùng để tra cứu.'}</span>
             {!lesson.legacy && <button type="button" className="button" onClick={() => setEditable(true)}>Mở lại để chỉnh sửa</button>}
             <button type="button" className="button primary" onClick={onClose}>Đóng</button>
           </>
@@ -637,7 +658,7 @@ export function SlaBoard({ lessons, className, onOpen }) {
     <ul className="hm-sla-list">
       {lessons.map(lesson => {
         const sla = lessonSla(lesson)
-        const marked = lesson.students.filter(item => item.comment.trim() || item.status === 'absent').length
+        const marked = lesson.legacy ? lesson.students.length : lesson.students.filter(item => item.comment.trim() || item.status === 'absent').length
         const newCount = lesson.students.filter(item => item.isNew).length
         return (
           <li key={lesson.id} className={`hm-sla hm-sla-${sla.state}`}>
@@ -645,7 +666,7 @@ export function SlaBoard({ lessons, className, onOpen }) {
             <div>
               <strong>{className(lesson.classId)} · {lesson.topic}</strong>
               <small>
-                {lesson.id} · GV {lesson.teacher} · Sĩ số lớp: {lesson.students.length} HS · kết thúc {lesson.endedHoursAgo} giờ trước
+                {lesson.id} · GV {lesson.teacher} · {lesson.done ? 'Đã ghi nhận' : 'Đang học'}: {lesson.students.length} HS{lesson.date && ` · ${lesson.date}`}
                 {newCount > 0 && ` · +${newCount} HS mới`}
               </small>
             </div>
@@ -654,7 +675,7 @@ export function SlaBoard({ lessons, className, onOpen }) {
               <span>{marked}/{lesson.students.length}</span>
             </div>
             <Badge tone={slaTone[sla.state]} icon={slaIcon[sla.state]}>{sla.label}</Badge>
-            <button type="button" className="button small" onClick={() => onOpen(lesson)}>{lesson.done ? 'Xem' : 'Nhập điểm & nhận xét'}</button>
+            <button type="button" className="button small" disabled={!lesson.students.length} onClick={() => onOpen(lesson)}>{lesson.done ? 'Xem' : 'Nhập điểm & nhận xét'}</button>
           </li>
         )
       })}
@@ -770,7 +791,7 @@ export default function EducationModule({ role, notify }) {
   const className = id => store.classes.find(item => item.id === id)?.name || id
   const lessons = store.lessons.filter(item => classes.some(entry => entry.id === item.classId))
   const conflicts = scanConflicts(store.sessions).filter(item => sessions.includes(item))
-  const slaStates = lessons.map(item => lessonSla(item).state)
+  const slaStates = lessons.filter(l=>!l.legacy && l.students.length).map(item => lessonSla(item).state)
   const late = slaStates.filter(state => state === 'late').length
   const onTime = percent(slaStates.filter(state => state !== 'late').length, slaStates.length)
   const seats = classes.reduce((sum, item) => sum + item.capacity, 0)

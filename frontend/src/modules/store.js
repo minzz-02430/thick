@@ -121,6 +121,7 @@ function dispatch(action,args) {
       const data = await api('/crm/actions', { action, args, revision:expected,
         seenThrough:action==='markThreadSeen' ? previous.threads.find(t=>t.id===args[0])?.lastAt : undefined })
       if (generation === stamp && revision === expected+1) apply(data)
+      return generation === stamp
     } catch (error) {
       if (generation !== stamp) return
       generation++
@@ -133,7 +134,8 @@ function dispatch(action,args) {
       notify('Không thể xác nhận thay đổi. ' + error.message)
     }
   }).finally(() => { pending--; emit() })
-  return result
+  // Keep the editor open until the API accepts the roster and comments.
+  return action === 'saveLesson' ? queue : result
 }
 export const myBranch = (...args) => model().myBranch(...args)
 export const allowed = (...args) => model().allowed(...args)

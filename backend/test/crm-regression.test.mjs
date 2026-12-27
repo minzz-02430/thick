@@ -31,7 +31,7 @@ test('ĐT-01/03: distinct roster IDs, no draft or namesake disclosure',async()=>
   const parent={username:'ph',role:'parent',branch}
   d.students[0].parent='ph'
   assert.deepEqual(scope(d,parent).lessons,[])
-  const rows=lesson.students.map((s,i)=>({...s,status:'late',score:String(8+i)}))
+  const rows=lesson.students.map((s,i)=>({...s,status:'late',comment:'Đã làm bài',score:String(8+i)}))
   assert.throws(()=>run(d,admin,3,'saveLesson',[lesson.id,[rows[0],rows[0]],true]))
   d=run(d,admin,3,'saveLesson',[lesson.id,rows,true])
   const visible=scope(d,parent).lessons[0].students
@@ -141,4 +141,65 @@ test('A transfer does not move a paid invoice or its receipt to the new branch',
   assert.equal(original.transactions[0].at,original.invoices[0].paidAt)
   assert.equal(transferred.invoices.length,0)
   assert.equal(transferred.transactions.length,0)
+})
+
+test('Imported grade bands, 3 enrolled vs 20 seats, stale draft and partial history',async()=>{
+  const grades=[6,6,6,9,7,10]
+  const records={
+    classes:['Toán 6A - nhóm nền tảng','Toán 9A - ôn thi vào 10','Nhóm nâng cao','Toán 10B'].map((name,i)=>({id:i+1,name,branch,status:'active'})),
+    students:grades.map((grade,i)=>({id:i+1,name:'An',branch,grade:String(grade)})),
+    enrollments:grades.map((_,i)=>({id:i+1,class_id:Math.max(1,i-1),student_id:i+1,status:'active'})),
+    attendance_reports:[{id:1,enrollment_id:1,lesson_date:'2026-11-04',attendance_status:'late'}]
+  }
+  const rows=Object.entries(records).flatMap(([entity,list])=>list.map(record=>({entity,record})))
+  const extra={classes:records.classes.map(k=>({id:'C-000'+k.id,group:'Khối 1–5',dbId:k.id,capacity:20})),
+    lessons:[{id:'B1',classId:'C-0001',done:false,students:[
+      {studentId:'HV-2026-0002',name:'Tên cũ',score:'8',comment:'Đã làm bài'},
+      {studentId:'HV-2026-0004',name:'Đã chuyển lớp',score:'10'}
+    ]}]}
+  const d=await readData({query:async()=>[rows]},extra)
+  assert.deepEqual(d.classes.map(c=>c.group),['Khối 6–9','Khối 6–9','Khối 6–9','Khối 10–12'])
+  assert.deepEqual(d.org[0].groups,[0,5,1])
+  assert.equal(d.classes[0].size,3)
+  assert.equal(d.classes[0].capacity,20)
+  const draft=d.lessons[0]
+  assert.deepEqual(draft.students.map(s=>s.studentId),d.students.slice(0,3).map(s=>s.id))
+  assert.deepEqual(draft.students.map(s=>s.score),['','8',''])
+  assert.equal(draft.students[1].name,'An')
+  assert.equal(d.lessons.find(l=>l.legacy).students.length,1)
+})
+
+test('Open roster tracks transfers, study pauses and return, without rewriting history',async()=>{
+  let d=await fixture()
+  d.classes[0].name='Toán 6A'
+  d.classes[1].name='Toán 9A – ôn thi vào 10'
+  let revision=0
+  const apply=(action,...args)=>{d=run(d,admin,++revision,action,args)}
+  apply('addStudent',student)
+  const id=d.students[0].id
+  assert.equal(d.students[0].grade,'Lớp 6')
+  const l=d.lessons[0]
+  assert.throws(()=>run(d,admin,2,'saveLesson',[l.id,l.students,true]),e=>e.statusCode===400)
+  apply('saveLesson',l.id,[{...l.students[0],comment:'Đạt',score:'0'}],true)
+  apply('startLesson','A')
+  apply('assignStudentClass',id,'B')
+  assert.equal(d.students[0].grade,'Lớp 9')
+  const roster=k=>d.lessons.find(l=>l.classId===k && !l.done).students
+  assert.equal(roster('A').length,0)
+  assert.equal(roster('B').length,1)
+  apply('setStudentStatus',id,'Bảo lưu')
+  assert.equal(roster('B').length,0)
+  apply('setStudentStatus',id,'Đang học')
+  assert.equal(roster('B').length,1)
+  assert.equal(d.lessons.find(row=>row.id===l.id).students[0].score,'0')
+})
+
+test('Absent students cannot receive a stale score or automatic praise',async()=>{
+  let d=await fixture()
+  d=run(d,admin,1,'addStudent',[student])
+  const l=d.lessons[0]
+  const absent={...l.students[0],status:'absent',comment:'Học tốt',score:'9'}
+  d=run(d,admin,2,'saveLesson',[l.id,[absent],true])
+  assert.equal(d.lessons[0].students[0].score,'')
+  assert.equal(d.lessons[0].students[0].comment,'')
 })

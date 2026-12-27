@@ -92,7 +92,7 @@ export default function ReportsModule({ role }) {
         <div className="hm-toolbar"><h2 className="card-title hm-flat">Sĩ số theo lớp <Badge tone="orange">{classes.length} lớp có dữ liệu chi tiết</Badge></h2></div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>LỚP</th><th>KHỐI</th><th>GIÁO VIÊN</th><th>CƠ SỞ</th><th>SĨ SỐ</th><th>LẤP ĐẦY</th></tr></thead>
+            <thead><tr><th>LỚP</th><th>KHỐI</th><th>GIÁO VIÊN</th><th>CƠ SỞ</th><th>ĐANG HỌC / TỐI ĐA</th><th>LẤP ĐẦY</th></tr></thead>
             <tbody>
               {classes.map(item => (
                 <tr key={item.id}>

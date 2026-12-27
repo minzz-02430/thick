@@ -12,7 +12,7 @@ const GROUP_TONE = { 'Khối 1–5': 'green', 'Khối 6–9': 'blue', 'Khối 10
 function Home({ actor, classes, lessons, sessions, proposals, onOpen }) {
   const today = (new Date(useNow() + 7*3600000).getUTCDay() + 6) % 7
   const todays = sessions.filter(item => item.day === today).sort((a, b) => a.start.localeCompare(b.start))
-  const pending = lessons.filter(item => !item.done)
+  const pending = lessons.filter(item => !item.done && item.students.length)
   const late = pending.filter(item => lessonSla(item).state === 'late').length
   const className = id => classes.find(item => item.id === id)?.name || id
   return (
@@ -49,6 +49,7 @@ function Classes({ classes, sessions, lessons, students, onOpen }) {
       <div className="hm-class-grid">
         {classes.map(klass => {
           const slots = sessions.filter(item => item.classId === klass.id)
+            .sort((a,b) => a.day - b.day || a.start.localeCompare(b.start))
           const next = lessons.find(item => item.classId === klass.id && !item.done)
           const single = klass.capacity <= 1
           return (
@@ -56,8 +57,11 @@ function Classes({ classes, sessions, lessons, students, onOpen }) {
               <header><Badge tone={GROUP_TONE[klass.group] || 'slate'}>{klass.group}</Badge><Badge tone="slate">{single ? 'Lớp 1 kèm 1' : 'Lớp nhóm'}</Badge></header>
               <h2>{klass.name}</h2>
               <p>{slots.map(item => `${DAYS[item.day]} ${item.start}–${item.end} (${item.room})`).join(' · ') || 'Chưa xếp lịch'}</p>
-              {/* Lớp 1 kèm 1 không có khái niệm lấp đầy nên không hiện thanh sĩ số. */}
-              {!single && <div className="hm-cell-progress"><Progress value={percent(klass.size, klass.capacity)} label={`Sĩ số ${klass.name}`} /><span>{klass.size}/{klass.capacity} học sinh</span></div>}
+              <div className="hm-class-count">
+                <strong>{klass.size} học sinh đang học</strong>
+                <span>Tối đa {klass.capacity} học sinh</span>
+              </div>
+              {!single && <Progress value={percent(klass.size, klass.capacity)} label={`Tỷ lệ lấp đầy ${klass.name}`} />}
               <footer>
                 <button type="button" className="button small" onClick={() => setRoster(klass)}><i className="fa-solid fa-users" aria-hidden="true"></i>Học sinh</button>
                 <button type="button" className="button small primary" disabled={!klass.size} onClick={() => next ? onOpen(next) : startLesson(klass.id)}><i className="fa-solid fa-clipboard-check" aria-hidden="true"></i>{next ? 'Điểm danh' : 'Tạo buổi mới'}</button>
