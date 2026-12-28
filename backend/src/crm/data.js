@@ -181,7 +181,7 @@ async function readData(conn, extra) {
   merge('tickets',[...db.customer_requests,...support],(r,old)=>{
     const owner=user(r.user_id);
     return {student:'',channel:'Website',reply:'',owner:'Chưa phân công',...old,id:old.id||'CS-'+r.id,dbId:r.id,
-      parent:owner?.name || '',parentUser:owner?.username,phone:owner?.phone || '',branch:owner?.branch||firstBranch,
+      parent:owner?.name || '',parentUser:owner?.username,phone:owner?.phone || '',branch:(old.studentId && old.branch)||owner?.branch||firstBranch,
       content:r.description,type:old.type||ticketLabels[r.type]||r.type,
       hoursAgo:Math.floor((Date.now()-ms(r.created_at))/3600000),
       status:({pending:'new',open:'new',processing:'processing',in_progress:'processing',resolved:'done',closed:'done'})[r.status]};

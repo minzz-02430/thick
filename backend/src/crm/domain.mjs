@@ -115,7 +115,6 @@ export const actions = Object.freeze([
   "decideProposal",
   "addTicket",
   "setTicket",
-  "answerChat",
   "addTransaction",
   "removeTransaction",
   "remindInvoices",
@@ -757,7 +756,7 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     return { state: left <= 6 ? 'risk' : 'ok', label: `Còn ${left} giờ` }
   }
 
-  // Chatbot 24/7: trả lời từ cơ sở tri thức và tự tạo ticket khi phụ huynh cần người xử lý.
+  // Chatbot 24/7: trả lời từ cơ sở tri thức và gợi ý loại yêu cầu. Chỉ addTicket mới ghi dữ liệu.
   const INTENTS = [
     { type: 'Xin nghỉ', test: /xin nghỉ|nghỉ học|báo nghỉ|con ốm|học bù/i, faq: 'F-1' },
     { type: 'Đổi lớp', test: /đổi lớp|chuyển lớp|đổi ca|đổi lịch/i, faq: 'F-3' },
@@ -765,19 +764,14 @@ export function createModel(initial, actor, revision, denyHandler = () => {}) {
     { type: 'Khiếu nại', test: /khiếu nại|không hài lòng|phản ánh|chưa nhận được|chậm/i, faq: 'F-4' },
   ]
   function answerChat(text) {
-    const intent = INTENTS.find(item => item.test.test(text))
-    if (!intent) {
-      const faq = state.faqs.find(item => text.toLowerCase().split(/\s+/).filter(word => word.length > 3).some(word => item.q.toLowerCase().includes(word)))
-      return { reply: faq ? faq.a : 'Mình chưa có câu trả lời sẵn cho nội dung này. Bạn có thể hỏi về xin nghỉ, đổi lớp, học phí hoặc gửi phản ánh để mình tạo yêu cầu cho cơ sở.', ticket: null }
+    const normalized = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ','d')
+    if (/trung (?:ho (?:va )?)?ten|cung (?:ho va )?ten|giong ten|dong ten|ten (?:giong|trung|nhu) nhau|phan biet.*(?:hoc sinh|hoc vien)|ma hoc vien/.test(normalized)) {
+      return { reply: 'Mỗi học sinh có một mã học viên (ID) riêng. Khi thêm vào lớp, điểm danh hoặc gửi nhận xét, hệ thống dùng mã này để phân biệt các bạn trùng tên. Khi xin nghỉ, hãy đối chiếu mã bên cạnh tên con với lớp và cơ sở. Nếu chưa chắc, bạn hãy liên hệ giáo vụ trước khi gửi.' }
     }
-    const isParent = actor?.role === 'parent'
-    const ticket = addTicket({
-      parent: actor ? actor.name : 'Phụ huynh (chatbot)', parentUser: isParent ? actor.username : undefined, phone: actor?.phone || '',
-      student: isParent ? state.students.find(student => student.parent === actor.username)?.name || '—' : '—',
-      type: intent.type, content: text, channel: 'Chatbot',
-    })
-    const faq = state.faqs.find(item => item.id === intent.faq)
-    return { reply: `${faq.a} Mình đã tạo yêu cầu ${ticket.id} (${intent.type}) và chuyển cho quản lý cơ sở, hạn phản hồi 24 giờ.`, ticket }
+    const intent = INTENTS.find(item => item.test.test(text))
+    const words = text.toLowerCase().split(/\s+/).filter(word => word.length > 3)
+    const faq = state.faqs.find(item => intent ? item.id === intent.faq : words.some(word => item.q.toLowerCase().includes(word)))
+    return { reply: faq?.a || 'Mình chưa có thông tin này trong hướng dẫn của trung tâm.', type: intent?.type }
   }
 
   // ---- Tài chính và học phí ----

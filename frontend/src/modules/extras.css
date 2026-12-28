@@ -109,3 +109,9 @@
 @media (max-width:760px) {
   .legacy-dashboard .ai-launcher-label { display:none }
 }
+
+.legacy-dashboard .ai-choice {display:grid;gap:7px;max-width:100%;flex-shrink:0}
+.legacy-dashboard .ai-choice button,.legacy-dashboard .ai-choice textarea {width:100%;padding:9px;border:1px solid #fed7aa;border-radius:10px;background:#fffaf4;color:#90330d;font:inherit;white-space:normal}
+.legacy-dashboard .ai-choice textarea {background:white;color:#334155;resize:vertical}
+.legacy-dashboard .ai-choice button.confirm {background:#b54109;color:white}
+.legacy-dashboard .ai-choice button:disabled {opacity:.6;cursor:not-allowed}

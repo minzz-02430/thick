@@ -203,3 +203,40 @@ test('Absent students cannot receive a stale score or automatic praise',async()=
   assert.equal(d.lessons[0].students[0].score,'')
   assert.equal(d.lessons[0].students[0].comment,'')
 })
+
+test('Parent requests use an authorized learner ID even for identical names and multiple branches',async()=>{
+  const d=await fixture()
+  const parent={username:'P',name:'PH',role:'parent',branch}
+  const ticket={type:'Xin nghỉ',content:'Con ốm',student:'An',channel:'Chatbot'}
+  const send=id=>run(d,parent,8,'addTicket',[{...ticket,studentId:id,student:'Sai tên'}])
+  assert.throws(()=>send(undefined))
+  d.classes[1].branch=other
+  d.students=['1','2','3','4'].map(id=>({id,name:'An',status:'Đang học',parents:id==='3'?['Q']:['Q','P'],
+    classId:id==='4'?null:id==='2'?'B':'A',branch:id==='2'?other:branch}))
+  assert.throws(()=>send(undefined))
+  assert.throws(()=>send('3'))
+  assert.throws(()=>send('4'))
+  assert.throws(()=>run(d,parent,8,'answerChat',['xin nghỉ']))
+  const result=send('2')
+  const [saved]=result.tickets
+  assert.equal(saved.studentId,'2')
+  assert.equal(saved.student,'An')
+  assert.equal(saved.branch,other)
+  assert.equal(saved.parentUser,'P')
+  assert.equal(scope(result,{role:'manager',username:'M',branch}).tickets.length,0)
+  assert.equal(scope(result,{role:'manager',username:'N',branch:other}).tickets.length,1)
+  assert.equal(send('1').tickets[0].branch,branch)
+})
+
+test('FAQ and quick leave prompts never write tickets',async()=>{
+  const {createModel}=await import('../src/crm/domain.mjs')
+  const d=await fixture()
+  const model=createModel(d,{role:'parent',username:'P'},1)
+  for(const text of ['2 học sinh trùng tên thì sao khi đổi lớp?', 'Hai con cung ten?','Trùng họ và tên']){
+    const answer=model.answerChat(text)
+    assert.match(answer.reply,/mã học viên/)
+    assert.equal(answer.type,undefined)
+  }
+  assert.equal(model.answerChat('Con tôi ốm, xin nghỉ học').type,'Xin nghỉ')
+  assert.equal(model.snapshot(),d)
+})

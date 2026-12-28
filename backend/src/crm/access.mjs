@@ -163,8 +163,15 @@ function run(data,actor,revision,action,args) {
     });
   }
   if(action==='addTicket' && actor.role!=='parent')ensure(['admin','sales','manager'].includes(actor.role));
-  if(action==='addTicket' && actor.role==='parent')args[0]={parent:actor.name,parentUser:actor.username,phone:actor.phone,
-    type:a.type,content:a.content,channel:'Website',student:a.student,branch:actor.branch||view.students[0]?.branch||BRANCHES[0]};
+  if(action==='addTicket' && actor.role==='parent'){
+    ensure(['Xin nghỉ','Đổi lớp','Học phí','Khiếu nại','Phản hồi'].includes(a.type),400);
+    const child=view.students.find(s=>s.id===a.studentId);
+    ensure(child || (!view.students.length && ['Khiếu nại','Phản hồi'].includes(a.type)),400,'Vui lòng chọn đúng mã học viên.');
+    if(a.type==='Xin nghỉ')ensure(child.status==='Đang học' && child.classId && visible('classes',child.classId),409,'Học viên chưa có lớp đang học.');
+    args[0]={parent:actor.name,parentUser:actor.username,phone:actor.phone,
+      type:a.type,content:a.content.trim(),channel:a.channel==='Chatbot'?'Chatbot':'Website',
+      studentId:child?.id,student:child?.name||'—',branch:child?.branch||actor.branch||BRANCHES[0]};
+  }
   if(action==='setTicket')ensure(Object.keys(b).every(k=>['status','owner','reply'].includes(k))&&['new','processing','done'].includes(b.status));
   if(action==='patchTask')ensure(Object.keys(b).every(k=>k==='status')&&(!b.status||['new','doing','done'].includes(b.status)));
   if(action==='openThread')ensure(view.accounts.some(x=>x.username===a));

@@ -256,11 +256,16 @@ function Fees({ invoices, bank }) {
 }
 
 function Requests({ actor, kids: children, tickets }) {
-  const [form, setForm] = useState({ type: 'Xin nghỉ', student: children[0]?.name || '', content: '' })
+  const [form, setForm] = useState({ type: 'Xin nghỉ', studentId: children.length === 1 ? children[0].id : '', content: '' })
   const set = key => event => setForm(current => ({ ...current, [key]: event.target.value }))
-  const submit = event => {
+  const [sending, setSending] = useState(false)
+  const submit = async event => {
     event.preventDefault()
-    const ticket = addTicket({ ...form, parent: actor.name, parentUser: actor.username, phone: actor.phone, channel: 'Cổng phụ huynh', branch: actor.branch })
+    if (sending) return
+    setSending(true)
+    const ticket = await addTicket({ ...form, student: children.find(s => s.id === form.studentId)?.name, parent: actor.name, parentUser: actor.username, phone: actor.phone, channel: 'Cổng phụ huynh' })
+    setSending(false)
+    if (!ticket) return
     toast(`Đã gửi yêu cầu ${ticket.id}. Quản lý cơ sở phản hồi trong 24 giờ.`)
     setForm(current => ({ ...current, content: '' }))
   }
@@ -270,9 +275,9 @@ function Requests({ actor, kids: children, tickets }) {
         <h2 className="card-title">Gửi yêu cầu mới</h2>
         <form className="hm-form" onSubmit={submit}>
           <Field label="Loại yêu cầu">{id => <select id={id} value={form.type} onChange={set('type')}>{['Xin nghỉ', 'Đổi lớp', 'Học phí', 'Khiếu nại', 'Phản hồi'].map(item => <option key={item}>{item}</option>)}</select>}</Field>
-          <Field label="Học sinh">{id => <select id={id} value={form.student} onChange={set('student')}>{children.map(item => <option key={item.id}>{item.name}</option>)}</select>}</Field>
+          <Field label="Học sinh">{id => <select id={id} required={children.length > 0} value={form.studentId} onChange={set('studentId')}><option value="">Chọn học sinh</option>{children.map(item => <option key={item.id} value={item.id}>{item.name} · {item.id} · {item.branch}</option>)}</select>}</Field>
           <div className="hm-span-2"><Field label="Nội dung">{id => <textarea id={id} rows={4} required value={form.content} onChange={set('content')} placeholder="Ví dụ: Con xin nghỉ buổi Thứ 5 do có lịch khám." />}</Field></div>
-          <div className="hm-form-actions"><button type="submit" className="button primary"><i className="fa-solid fa-paper-plane" aria-hidden="true"></i>Gửi yêu cầu</button></div>
+          <div className="hm-form-actions"><button type="submit" disabled={sending} className="button primary"><i className="fa-solid fa-paper-plane" aria-hidden="true"></i>Gửi yêu cầu</button></div>
         </form>
       </article>
       <article className="card">
@@ -281,6 +286,7 @@ function Requests({ actor, kids: children, tickets }) {
         <ul className="hm-ticket-list">
           {tickets.map(item => (
             <li key={item.id} className="hm-ticket">
+              {item.studentId && <strong>{item.student} · {item.studentId}</strong>}
               <div className="hm-ticket-head"><strong>{item.id}</strong><Badge tone="slate">{item.type}</Badge><Badge tone={TICKET_STATUS[item.status][1]}>{TICKET_STATUS[item.status][0]}</Badge>{item.status !== 'done' && <Badge tone="slate" icon="fa-stopwatch">{ticketSla(item).label}</Badge>}</div>
               <p>{item.content}</p>
               {item.reply && <p className="hm-reply"><i className="fa-solid fa-reply" aria-hidden="true"></i><span><strong>Trung tâm phản hồi:</strong> {item.reply}</span></p>}

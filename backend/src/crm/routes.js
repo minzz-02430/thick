@@ -8,6 +8,7 @@ const bcrypt=require('bcryptjs');
 const { randomBytes }=require('node:crypto');
 const router=express.Router();
 router.use(authenticateToken);
+router.post('/gemini',require('./gemini'));
 
 async function dashboard(req,res) {
   const {scope,actorFor,run}=await import('./access.mjs');

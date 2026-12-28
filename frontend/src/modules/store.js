@@ -135,6 +135,7 @@ function dispatch(action,args) {
     }
   }).finally(() => { pending--; emit() })
   // Keep the editor open until the API accepts the roster and comments.
+  if (action === 'addTicket' && actor.role === 'parent') return queue.then(ok => ok ? result : null)
   return action === 'saveLesson' ? queue : result
 }
 export const myBranch = (...args) => model().myBranch(...args)
@@ -184,7 +185,7 @@ export const addProposal = (...args) => dispatch('addProposal', args)
 export const decideProposal = (...args) => dispatch('decideProposal', args)
 export const addTicket = (...args) => dispatch('addTicket', args)
 export const setTicket = (...args) => dispatch('setTicket', args)
-export const answerChat = (...args) => dispatch('answerChat', args)
+export const answerChat = (...args) => model().answerChat(...args)
 export const addTransaction = (...args) => dispatch('addTransaction', args)
 export const removeTransaction = (...args) => dispatch('removeTransaction', args)
 export const remindInvoices = (...args) => dispatch('remindInvoices', args)

@@ -82,7 +82,7 @@ function Tickets({ tickets, me, notify }) {
               <p>{item.content}</p>
               {item.reply && <p className="hm-reply"><i className="fa-solid fa-reply" aria-hidden="true"></i><span><strong>Đã phản hồi:</strong> {item.reply}</span></p>}
               <div className="hm-ticket-foot">
-                <span><i className="fa-solid fa-user" aria-hidden="true"></i>{item.parent}{item.student !== '—' && ` · HS ${item.student}`}</span>
+                <span><i className="fa-solid fa-user" aria-hidden="true"></i>{item.parent}{item.student !== '—' && ` · HS ${item.student}`}{item.studentId && ` · ${item.studentId}`}</span>
                 {item.phone && <span><i className="fa-solid fa-phone" aria-hidden="true"></i>{item.phone}</span>}
                 <span><i className="fa-solid fa-location-dot" aria-hidden="true"></i>{item.branch}</span>
                 <span><i className="fa-solid fa-headset" aria-hidden="true"></i>{item.owner}</span>

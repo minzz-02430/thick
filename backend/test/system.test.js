@@ -142,9 +142,10 @@ pool.execute = async (sql, params) => {
     return [{ insertId: supportRequest.id }];
   }
 
+  if (sql.includes('AS tickets FROM crm_workspace')) return [[{tickets:[]}]];
   if (sql.includes('FROM customer_requests AS cr')) {
     return [[supportRequest?.status === 'pending'
-      ? { ...supportRequest, requester_name: 'Parent' }
+      ? { ...supportRequest, requester_name: 'Parent', requester_branch: 'A' }
       : undefined].filter(Boolean)];
   }
 
